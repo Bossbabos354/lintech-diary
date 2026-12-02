@@ -335,22 +335,69 @@
 <script src="site.js"></script>
 <script>
 var RELEASES_URL = 'https://github.com/Bossbabos354/lintech-diary/releases';
-var RELEASES_API = 'https://api.github.com/repos/Bossbabos354/lintech-diary/releases/latest';
+var RELEASES_LIST = 'https://api.github.com/repos/Bossbabos354/lintech-diary/releases?per_page=30';
 
 function applyVersion(d){
   var v = (d && d.versionName) || '—';
-  var u = (d && d.apkUrl) || RELEASES_URL;
   var dv = document.getElementById('dlVer'); if (dv) dv.textContent = v;
-  var db = document.getElementById('dlBtn');
-  if (db) { db.href = u; db.target = '_blank'; db.rel = 'noopener'; }
 }
-fetch('update.json', { cache: 'no-store' })
-  .then(function(r){ return r.json(); })
-  .then(applyVersion)
-  .catch(function(){
-    var db = document.getElementById('dlBtn');
-    if (db) db.href = RELEASES_URL;
+
+// Версия из имени файла: SchoolDiary_3.0.4.apk -> [3,0,4]
+function apkVersion(name){
+  var m = /(\d+(?:\.\d+)+)/.exec(String(name || ''));
+  return m ? m[1].split('.').map(function (x) { return parseInt(x, 10) || 0; }) : null;
+}
+function newer(a, b){
+  if (!b) return true;
+  for (var i = 0; i < Math.max(a.length, b.length); i++) {
+    var x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+// Ищем самый свежий APK среди ВСЕХ релизов: десктопные релизы новее,
+// но приложения для телефона в них нет.
+function pickApk(list){
+  var best = null;
+  (list || []).forEach(function (r) {
+    (r.assets || []).forEach(function (a) {
+      if (!/\.apk$/i.test(a.name || '')) return;
+      var v = apkVersion(a.name);
+      if (!v) return;
+      if (!best || newer(v, best.version)) best = { version: v, url: a.browser_download_url };
+    });
   });
+  return best;
+}
+
+function useApk(apk){
+  if (!apk) return false;
+  var db = document.getElementById('dlBtn');
+  if (db) { db.href = apk.url; db.target = '_blank'; db.rel = 'noopener'; }
+  var dv = document.getElementById('dlVer');
+  if (dv) dv.textContent = apk.version.join('.');
+  return true;
+}
+
+(function () {
+  var db = document.getElementById('dlBtn');
+  if (db) db.href = RELEASES_URL;
+})();
+
+fetch('update.json', { cache: 'no-store' })
+  .then(function (r) { return r.json(); })
+  .then(function (d) {
+    applyVersion(d);
+    var db = document.getElementById('dlBtn');
+    if (db && db.href === '#' && d && d.apkUrl) db.href = d.apkUrl;
+  })
+  .catch(function () {});
+
+fetch(RELEASES_LIST, { cache: 'no-store' })
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (list) { useApk(pickApk(list)); })
+  .catch(function () {});
 
 // Ссылку на APK берём из ближайшего релиза, где он есть: десктопные
 // релизы могут быть новее и идти без приложения для телефона.
