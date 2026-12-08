@@ -361,7 +361,7 @@ function renderHeader() {
     appearance: ['Оформление', 'тема, фон и иконка'],
     notifications: ['Уведомления', 'оценки и напоминания'],
     export: ['Экспорт', 'оценки, дневник и расписание'],
-    search: ['Поиск', 'по предмету, дню недели или датам'],
+    search: ['Поиск', 'предмет, тема, д/з или день недели'],
     subject: [r.title || 'Предмет', 'все оценки по предмету'],
     week: ['Итоги недели', 'с понедельника по воскресенье'],
     day: [r.title || 'Итоги дня', ''],
@@ -1355,6 +1355,7 @@ function attachThemeButtons() {
 // ---------------- поиск ----------------
 function openSearch() {
   const tab = S.route.tab || (TABS.indexOf(S.route.screen) >= 0 ? S.route.screen : 'dairy');
+  S.search = null; // каждый раз как новое окно поиска
   go({ screen: 'search', tab, back: { screen: S.route.screen, tab } });
 }
 
@@ -1399,7 +1400,7 @@ function screenSearchScreen(root) {
 
   const form = el('div', 'card');
   form.innerHTML =
-    '<input class="field" id="sQuery" placeholder="Например: математика или среда" value="' + esc(st.q) + '" autocomplete="off">' +
+    '<input class="field" id="sQuery" placeholder="Например: математика, среда или контрольная" value="' + esc(st.q) + '" autocomplete="off">' +
     '<button class="btn" id="sGo" style="margin-top:10px">Найти</button>';
   root.appendChild(form);
 
@@ -1479,7 +1480,10 @@ function screenSearchScreen(root) {
     }
     const badge = el('div', 'muted');
     badge.style.margin = '12px 4px 8px';
-    badge.textContent = st.results.length + ' записей';
+    const n = st.results.length;
+    const m10 = n % 10, m100 = n % 100;
+    const word = (m10 === 1 && m100 !== 11) ? 'запись' : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? 'записи' : 'записей';
+    badge.textContent = n + ' ' + word;
     results.appendChild(badge);
     const groups = new Map();
     st.results.forEach((e) => {
@@ -1490,15 +1494,17 @@ function screenSearchScreen(root) {
     groups.forEach((items) => {
       const d = new Date(items[0].date);
       const label = el('div', 'day-label');
-      label.innerHTML = '<b>' + esc(DAYS_FULL[(d.getDay() + 6) % 7]) + '</b><span>' + d.getDate() + ' ' + MONTHS[d.getMonth()] + '</span>';
+      label.innerHTML = '<b>' + esc(DAYS_FULL[(d.getDay() + 6) % 7]) + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + '</b>';
       results.appendChild(label);
       results.appendChild(entriesRows(items));
     });
   }
 
+  let searchToken = 0;
   async function runSearch() {
     const q = st.q.trim().toLowerCase();
     if (!q) { toast('Введите предмет или день недели'); return; }
+    const token = ++searchToken;
     st.loading = true;
     st.error = null;
     renderResults();
@@ -1508,15 +1514,19 @@ function screenSearchScreen(root) {
       const to = new Date(st.to); to.setHours(23, 59, 59, 999);
       const entries = await Diary.getDairy(cid, Prefs.studentId(), from, to);
       const wd = WEEKDAYS_RU[q];
-      st.results = entries
+      const found = entries
         .filter((e) => {
-          const subjectMatch = (e.subjectName || '').toLowerCase().indexOf(q) >= 0;
+          const hay = [e.subjectName, e.theme, e.homework, e.teacherFio].join(' ').toLowerCase();
+          const textMatch = hay.indexOf(q) >= 0;
           const dayMatch = wd != null && new Date(e.date).getDay() === wd;
-          return subjectMatch || dayMatch;
+          return textMatch || dayMatch;
         })
         .sort((a, b) => new Date(a.date) - new Date(b.date));
+      if (token !== searchToken) return; // устаревший ответ
+      st.results = found;
       st.searched = true;
     } catch (e) {
+      if (token !== searchToken) return;
       st.error = e.message;
     }
     st.loading = false;
@@ -1545,7 +1555,7 @@ function screenSearchScreen(root) {
   syncPeriod();
   renderResults();
   input.focus();
-  setSub('по предмету, дню недели или датам', 'search');
+  setSub('предмет, тема, д/з или день недели', 'search');
 }
 
 // ---------------- вход и запуск ----------------
