@@ -532,6 +532,7 @@ function openLessonSheet(e) {
     '<div class="sheet-sub">' + esc(fmtFull(new Date(e.date))) + ' · ' + e.lessonNumber + ' урок</div>' +
     '<div class="sheet-block"><div class="lbl">Тема урока</div><div class="txt">' + esc(e.theme || 'Тема не указана') + '</div></div>' +
     (e.mark ? '<div class="sheet-block"><div class="lbl">Оценка за урок</div><div class="txt"><span class="mark ' + markClass(e.mark) + '" style="display:inline-grid">' + esc(e.mark) + '</span></div></div>' : '') +
+    (e.markComment ? '<div class="sheet-block"><div class="lbl">За что оценка</div><div class="txt">' + esc(e.markComment) + '</div></div>' : '') +
     '<div class="sheet-block"><div class="lbl">Домашнее задание</div><div class="txt">' + esc(e.homework || 'Задано не было') + '</div>' +
       (e.homework ? '<label class="row-item" style="margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(120,126,160,.12)">' +
         '<input type="checkbox" id="hwDone" ' + (done ? 'checked' : '') + ' style="width:18px;height:18px;accent-color:var(--accent)">' +
@@ -1384,10 +1385,14 @@ function searchRanges() {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const year = Prefs.uchYear() || schoolYearNow();
+  const yearStart = new Date(year, 8, 1);
+  const yearEnd = new Date(year + 1, 7, 31);
   return [
     { from: monday, to: sunday },
     { from: prevMon, to: prevSun },
     { from: monthStart, to: monthEnd },
+    { from: yearStart, to: yearEnd },
   ];
 }
 
@@ -1408,7 +1413,7 @@ function screenSearchScreen(root) {
   root.appendChild(period);
 
   const chips = el('div', 'chips');
-  const chipLabels = ['Текущая неделя', 'Прошлая', 'Месяц'];
+  const chipLabels = ['Текущая неделя', 'Прошлая', 'Месяц', 'Учебный год'];
   chipLabels.forEach((label, i) => {
     const b = el('button', 'pill-btn' + (st.quick === i ? ' accent' : ''), label);
     b.onclick = () => {
@@ -1475,7 +1480,7 @@ function screenSearchScreen(root) {
     }
     if (!st.searched) return;
     if (!st.results.length) {
-      results.innerHTML = '<div class="card empty">Ничего не нашлось<br><span class="muted">Попробуй другое название предмета или измени диапазон дат.</span></div>';
+      results.innerHTML = '<div class="card empty">Ничего не нашлось<br><span class="muted">Попробуй другое слово или выбери «Месяц» / «Учебный год».</span></div>';
       return;
     }
     const badge = el('div', 'muted');
@@ -1516,7 +1521,7 @@ function screenSearchScreen(root) {
       const wd = WEEKDAYS_RU[q];
       const found = entries
         .filter((e) => {
-          const hay = [e.subjectName, e.theme, e.homework, e.teacherFio].join(' ').toLowerCase();
+          const hay = [e.subjectName, e.theme, e.homework, e.teacherFio, e.markComment].join(' ').toLowerCase();
           const textMatch = hay.indexOf(q) >= 0;
           const dayMatch = wd != null && new Date(e.date).getDay() === wd;
           return textMatch || dayMatch;
