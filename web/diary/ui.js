@@ -403,7 +403,9 @@ function refreshCurrent() {
   render();
 }
 
-function setSub(text) {
+function setSub(text, screen) {
+  // Поздний ответ загрузки не должен переписывать шапку другого экрана.
+  if (screen && S.route.screen !== screen) return;
   const s = $('h-sub');
   if (s) s.textContent = text;
 }
@@ -516,7 +518,7 @@ function screenDairy(root) {
         list.appendChild(card);
       }
       if (!any) list.innerHTML = '<div class="empty">На этой неделе уроков нет</div>';
-      setSub('неделя ' + fmtDM(monday) + ' — ' + fmtDM(sunday));
+      setSub('неделя ' + fmtDM(monday) + ' — ' + fmtDM(sunday), 'dairy');
     } catch (e) {
       list.innerHTML = '<div class="card empty">Не удалось загрузить неделю<br><span class="muted">' + esc(e.message) + '</span></div>';
     }
@@ -567,7 +569,7 @@ function screenSchedule(root) {
     pick.style.marginTop = '10px';
     pick.onclick = openClassSheet;
     list.appendChild(pick);
-    setSub('класс не выбран');
+    setSub('класс не выбран', 'schedule');
     return;
   }
 
@@ -582,7 +584,7 @@ function screenSchedule(root) {
       list.innerHTML = '';
       if (!lessons.length) {
         list.innerHTML = '<div class="card empty">На ' + DAYS_FULL[day].toLowerCase() + ' уроков нет</div>';
-        setSub('класс ' + cls + ' · ' + DAYS_FULL[day]);
+        setSub('класс ' + cls + ' · ' + DAYS_FULL[day], 'schedule');
         return;
       }
       const card = el('div', 'card');
@@ -597,7 +599,7 @@ function screenSchedule(root) {
         card.appendChild(row);
       });
       list.appendChild(card);
-      setSub('класс ' + cls + ' · ' + DAYS_FULL[day]);
+      setSub('класс ' + cls + ' · ' + DAYS_FULL[day], 'schedule');
     } catch (e) {
       list.innerHTML = '<div class="card empty">Расписание недоступно<br><span class="muted">' + esc(e.message) + '</span></div>';
     }
@@ -632,7 +634,7 @@ function screenMarks(root) {
 
       subjects.slice().sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru'))
         .forEach((s) => load.appendChild(subjectCard(s)));
-      setSub(subjects.length + ' предметов · ' + periodMarks.length + ' оценок');
+      setSub(subjects.length + ' предметов · ' + periodMarks.length + ' оценок', 'marks');
     } catch (e) {
       load.innerHTML = '<div class="card empty">Оценки не загрузились<br><span class="muted">' + esc(e.message) + '</span></div>';
     }
@@ -736,7 +738,7 @@ function screenSubject(root) {
     root.appendChild(el('div', 'card', '<div class="muted">' +
       totals.map(([p, m]) => esc(labels[p] || ('Пер. ' + p)) + ': ' + esc(m)).join(' · ') + '</div>'));
   }
-  setSub(s.subjectName);
+  setSub(s.subjectName, 'subject');
 }
 
 // ---------------- цели ----------------
@@ -757,7 +759,7 @@ function screenGoals(root) {
     if (!goals.length) {
       load.innerHTML += '<div class="card empty"><div class="flag">🚩</div><b>Целей пока нет</b>' +
         '<div style="margin-top:6px">Открой «Оценки» → предмет → «Поставить цель»</div></div>';
-      setSub('личные цели по предметам');
+      setSub('личные цели по предметам', 'goals');
       return;
     }
     goals.sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru')).forEach((g) => {
@@ -778,7 +780,7 @@ function screenGoals(root) {
       card.onclick = () => subject ? openGoalSheet(subject, g.periodKey) : go({ screen: 'marks', tab: 'goals' });
       load.appendChild(card);
     });
-    setSub(goals.length + ' целей · следи за прогрессом');
+    setSub(goals.length + ' целей · следи за прогрессом', 'goals');
   })();
 }
 
@@ -919,7 +921,7 @@ function screenWeek(root) {
         });
         load.appendChild(card);
       }
-      setSub(fmtDM(monday) + ' — ' + fmtDM(sunday));
+      setSub(fmtDM(monday) + ' — ' + fmtDM(sunday), 'week');
     } catch (e) {
       load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
     }
@@ -971,7 +973,7 @@ function screenDay(root) {
         });
         load.appendChild(card);
       }
-      setSub(fmtFull(date));
+      setSub(fmtFull(date), 'day');
     } catch (e) {
       load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
     }
@@ -1016,7 +1018,7 @@ function screenCritical(root) {
         card.onclick = () => openGoalSheet(s, 'YEAR');
         load.appendChild(card);
       });
-      setSub(weak.length + ' требуют внимания');
+      setSub(weak.length + ' требуют внимания', 'critical');
     } catch (e) {
       load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
     }
@@ -1035,7 +1037,7 @@ function screenEvents(root) {
       load.innerHTML = '';
       if (!events.length) {
         load.innerHTML = '<div class="card empty"><div class="flag">🎈</div>Событий пока нет</div>';
-        setSub('афиша школы');
+        setSub('афиша школы', 'events');
         return;
       }
       events.forEach((ev) => {
@@ -1049,7 +1051,7 @@ function screenEvents(root) {
           (ev.url ? '<a class="event-link" href="' + esc(ev.url) + '" target="_blank" rel="noopener">Открыть →</a>' : '');
         load.appendChild(card);
       });
-      setSub(events.length + ' событий');
+      setSub(events.length + ' событий', 'events');
     } catch (e) {
       load.innerHTML = '<div class="card empty">События не загрузились: ' + esc(e.message) + '</div>';
     }
@@ -1107,7 +1109,7 @@ function screenSettings(root) {
     window.open('https://github.com/Bossbabos354/lintech-diary/releases', '_blank');
   about.querySelector('[data-act="logout"]').onclick = logout;
 
-  setSub(u ? u.fio : 'аккаунт и оформление');
+  setSub(u ? u.fio : 'аккаунт и оформление', 'settings');
 }
 
 function openClassSheet() {
@@ -1176,7 +1178,7 @@ function screenAppearance(root) {
   iconCard.querySelectorAll('[data-icon]').forEach((b) => {
     b.onclick = () => { Prefs.set('lt_icon', b.dataset.icon); render(); };
   });
-  setSub('тема, фон и иконка');
+  setSub('тема, фон и иконка', 'appearance');
 }
 
 // ---------------- уведомления ----------------
@@ -1237,7 +1239,7 @@ function screenNotifs(root) {
   if (on && window.Notification && Notification.permission === 'denied') {
     root.appendChild(el('div', 'muted', 'Браузер запретил уведомления в настройках сайта.'));
   }
-  setSub(unreadNotifs() ? unreadNotifs() + ' новых' : 'оценки и напоминания');
+  setSub(unreadNotifs() ? unreadNotifs() + ' новых' : 'оценки и напоминания', 'notifications');
 }
 
 // ---------------- экспорт ----------------
@@ -1327,7 +1329,7 @@ function screenExport(root) {
     download('lintech-goals.json', JSON.stringify(loadGoals(), null, 2), 'application/json');
     toast('Цели сохранены в файл');
   };
-  setSub('оценки, дневник и расписание');
+  setSub('оценки, дневник и расписание', 'export');
 }
 
 function row(ico, title, sub, value, act) {
@@ -1543,7 +1545,7 @@ function screenSearchScreen(root) {
   syncPeriod();
   renderResults();
   input.focus();
-  setSub('по предмету, дню недели или датам');
+  setSub('по предмету, дню недели или датам', 'search');
 }
 
 // ---------------- вход и запуск ----------------
