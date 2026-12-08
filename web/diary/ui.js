@@ -1365,6 +1365,18 @@ const WEEKDAYS_RU = {
   'понедельник': 1, 'вторник': 2, 'среда': 3, 'четверг': 4, 'пятница': 5, 'суббота': 6, 'воскресенье': 0,
   'пн': 1, 'вт': 2, 'ср': 3, 'чт': 4, 'пт': 5, 'сб': 6, 'вс': 0,
 };
+// Нормализация текста для поиска: регистр, ё, неразрывные пробелы,
+// двойные пробелы и знаки препинания не должны мешать совпадению.
+function normText(v) {
+  return String(v == null ? '' : v)
+    .toLowerCase()
+    .replace(/\u00a0|\u2007|\u202f/g, ' ')
+    .replace(/\u00ad/g, '')
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
 function ymd(d) {
   const x = new Date(d);
   const p = (n) => String(n).padStart(2, '0');
@@ -1507,7 +1519,7 @@ function screenSearchScreen(root) {
 
   let searchToken = 0;
   async function runSearch() {
-    const q = st.q.trim().toLowerCase();
+    const q = normText(st.q);
     if (!q) { toast('Введите предмет или день недели'); return; }
     const token = ++searchToken;
     st.loading = true;
@@ -1521,8 +1533,9 @@ function screenSearchScreen(root) {
       const wd = WEEKDAYS_RU[q];
       const found = entries
         .filter((e) => {
-          const hay = [e.subjectName, e.theme, e.homework, e.teacherFio, e.markComment].join(' ').toLowerCase();
-          const textMatch = hay.indexOf(q) >= 0;
+          const hay = normText([e.subjectName, e.theme, e.homework, e.teacherFio, e.markComment].join(' '));
+          const tokens = q.split(' ').filter(Boolean);
+          const textMatch = hay.indexOf(q) >= 0 || (tokens.length > 1 && tokens.every((t) => hay.indexOf(t) >= 0));
           const dayMatch = wd != null && new Date(e.date).getDay() === wd;
           return textMatch || dayMatch;
         })
