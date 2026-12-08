@@ -361,6 +361,7 @@ function renderHeader() {
     appearance: ['Оформление', 'тема, фон и иконка'],
     notifications: ['Уведомления', 'оценки и напоминания'],
     export: ['Экспорт', 'оценки, дневник и расписание'],
+    search: ['Поиск', 'по предмету, дню недели или датам'],
     subject: [r.title || 'Предмет', 'все оценки по предмету'],
     week: ['Итоги недели', 'с понедельника по воскресенье'],
     day: [r.title || 'Итоги дня', ''],
@@ -436,6 +437,7 @@ function render() {
     goals: screenGoals, events: screenEvents, settings: screenSettings,
     subject: screenSubject, week: screenWeek, day: screenDay, critical: screenCritical,
     appearance: screenAppearance, notifications: screenNotifs, export: screenExport,
+    search: screenSearchScreen,
   };
   (map[r.screen] || screenDairy)(root);
 }
@@ -1350,52 +1352,198 @@ function attachThemeButtons() {
 
 // ---------------- поиск ----------------
 function openSearch() {
-  openSheet(
-    '<h3>Поиск</h3><div class="sheet-sub">Предмет, тема урока или домашнее задание</div>' +
-    '<div class="sheet-block"><input class="field" id="q" placeholder="Например: алгебра" autocomplete="off"></div>' +
-    '<div id="qres" style="margin-top:12px"></div>',
-    () => {
-      const input = $('q');
-      const res = $('qres');
-      let timer = null;
-      const run = async () => {
-        const q = input.value.trim().toLowerCase();
-        if (q.length < 2) { res.innerHTML = '<div class="muted">Введи хотя бы два символа</div>'; return; }
-        res.innerHTML = '<div class="spinner" style="margin:16px auto"></div>';
-        const out = [];
-        try {
-          const subjects = await loadSubjects(false);
-          subjects.forEach((s) => {
-            if (s.subjectName.toLowerCase().indexOf(q) >= 0) out.push({ type: 'subj', s });
-          });
-        } catch (e) {}
-        try {
-          const entries = await loadWeek(S.weekOffset || 0);
-          entries.forEach((e) => {
-            const hay = [e.subjectName, e.theme, e.homework].join(' ').toLowerCase();
-            if (hay.indexOf(q) >= 0) out.push({ type: 'lesson', e });
-          });
-        } catch (e) {}
-        res.innerHTML = '';
-        if (!out.length) { res.innerHTML = '<div class="muted">Ничего не найдено</div>'; return; }
-        out.slice(0, 20).forEach((x) => {
-          const b = el('div', 'lesson tap');
-          if (x.type === 'subj') {
-            b.innerHTML = '<div class="lnum">★</div><div class="lbody"><div class="lsubj">' +
-              esc(x.s.subjectName) + '</div><div class="ltheme">предмет</div></div>';
-            b.onclick = () => { closeSheet(); go({ screen: 'subject', id: x.s.subjectId, tab: 'marks', back: { screen: 'marks', tab: 'marks' } }); };
-          } else {
-            b.innerHTML = '<div class="lnum">' + x.e.lessonNumber + '</div><div class="lbody"><div class="lsubj">' +
-              esc(x.e.subjectName) + '</div><div class="ltheme">' + esc(x.e.theme || x.e.homework || '') + '</div></div>';
-            b.onclick = () => { closeSheet(); openLessonSheet(x.e); };
-          }
-          res.appendChild(b);
-        });
-      };
-      input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 250); });
-      input.focus();
+  const tab = S.route.tab || (TABS.indexOf(S.route.screen) >= 0 ? S.route.screen : 'dairy');
+  go({ screen: 'search', tab, back: { screen: S.route.screen, tab } });
+}
+
+// ---------------- поиск (как в приложении) ----------------
+const WEEKDAYS_RU = {
+  'понедельник': 1, 'вторник': 2, 'среда': 3, 'четверг': 4, 'пятница': 5, 'суббота': 6, 'воскресенье': 0,
+  'пн': 1, 'вт': 2, 'ср': 3, 'чт': 4, 'пт': 5, 'сб': 6, 'вс': 0,
+};
+function ymd(d) {
+  const x = new Date(d);
+  const p = (n) => String(n).padStart(2, '0');
+  return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+}
+function mondayOf(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  const dow = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - dow);
+  return d;
+}
+function searchRanges() {
+  const monday = mondayOf(new Date());
+  const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+  const prevMon = new Date(monday); prevMon.setDate(monday.getDate() - 7);
+  const prevSun = new Date(monday); prevSun.setDate(monday.getDate() - 1);
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  return [
+    { from: monday, to: sunday },
+    { from: prevMon, to: prevSun },
+    { from: monthStart, to: monthEnd },
+  ];
+}
+
+function screenSearchScreen(root) {
+  const ranges = searchRanges();
+  if (!S.search) {
+    S.search = { q: '', quick: 0, from: ranges[0].from, to: ranges[0].to, results: [], searched: false, loading: false, error: null };
+  }
+  const st = S.search;
+
+  const form = el('div', 'card');
+  form.innerHTML =
+    '<input class="field" id="sQuery" placeholder="Например: математика или среда" value="' + esc(st.q) + '" autocomplete="off">' +
+    '<button class="btn" id="sGo" style="margin-top:10px">Найти</button>';
+  root.appendChild(form);
+
+  const period = el('div', 'section-title');
+  root.appendChild(period);
+
+  const chips = el('div', 'chips');
+  const chipLabels = ['Текущая неделя', 'Прошлая', 'Месяц'];
+  chipLabels.forEach((label, i) => {
+    const b = el('button', 'pill-btn' + (st.quick === i ? ' accent' : ''), label);
+    b.onclick = () => {
+      const r = ranges[i];
+      st.quick = i;
+      st.from = r.from;
+      st.to = r.to;
+      syncPeriod();
+      if (st.q.trim()) runSearch();
+    };
+    chips.appendChild(b);
+  });
+  root.appendChild(chips);
+
+  const dates = el('div', 'card');
+  dates.innerHTML =
+    '<div class="row2">' +
+      '<label class="muted" style="font-size:11px;font-weight:800;letter-spacing:.6px">ОТ' +
+        '<input class="field" type="date" id="sFrom" style="margin-top:6px" value="' + ymd(st.from) + '"></label>' +
+      '<label class="muted" style="font-size:11px;font-weight:800;letter-spacing:.6px">ДО' +
+        '<input class="field" type="date" id="sTo" style="margin-top:6px" value="' + ymd(st.to) + '"></label>' +
+    '</div>';
+  root.appendChild(dates);
+
+  const results = el('div');
+  root.appendChild(results);
+
+  function syncPeriod() {
+    period.textContent = 'Период · ' + fmtDM(new Date(st.from)) + ' — ' + fmtDM(new Date(st.to));
+    const inputs = [['sFrom', st.from], ['sTo', st.to]];
+    inputs.forEach(([id, val]) => {
+      const elx = $(id);
+      if (elx) elx.value = ymd(val);
+    });
+    chips.querySelectorAll('.pill-btn').forEach((b, i) => b.classList.toggle('accent', st.quick === i));
+  }
+
+  function entriesRows(entries) {
+    const card = el('div', 'card');
+    entries.forEach((e) => {
+      const row = el('div', 'lesson tap');
+      row.innerHTML =
+        '<div class="lavatar" style="background:' + subjColor(e.subjectId) + '">' + esc((e.subjectName || '').trim().slice(0, 2)) + '</div>' +
+        '<div class="lbody"><div class="lsubj">' + esc(e.subjectName) + '<span class="ln">' + e.lessonNumber + ' урок</span></div>' +
+          (e.theme ? '<div class="ltheme">' + esc(e.theme) + '</div>' : '') +
+          (e.homework ? '<div class="lhw">' + icon('homework', 11) + '<span>' + esc(e.homework) + '</span></div>' : '') +
+        '</div>' +
+        (e.mark ? '<div class="mark ' + markClass(e.mark) + '">' + esc(e.mark) + '</div>' : '');
+      row.onclick = () => openLessonSheet(e);
+      card.appendChild(row);
+    });
+    return card;
+  }
+
+  function renderResults() {
+    results.innerHTML = '';
+    if (st.loading) {
+      results.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+      return;
     }
-  );
+    if (st.error) {
+      results.innerHTML = '<div class="card empty">Не удалось выполнить поиск<br><span class="muted">' + esc(st.error) + '</span></div>';
+      return;
+    }
+    if (!st.searched) return;
+    if (!st.results.length) {
+      results.innerHTML = '<div class="card empty">Ничего не нашлось<br><span class="muted">Попробуй другое название предмета или измени диапазон дат.</span></div>';
+      return;
+    }
+    const badge = el('div', 'muted');
+    badge.style.margin = '12px 4px 8px';
+    badge.textContent = st.results.length + ' записей';
+    results.appendChild(badge);
+    const groups = new Map();
+    st.results.forEach((e) => {
+      const k = dayKey(e.date);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    });
+    groups.forEach((items) => {
+      const d = new Date(items[0].date);
+      const label = el('div', 'day-label');
+      label.innerHTML = '<b>' + esc(DAYS_FULL[(d.getDay() + 6) % 7]) + '</b><span>' + d.getDate() + ' ' + MONTHS[d.getMonth()] + '</span>';
+      results.appendChild(label);
+      results.appendChild(entriesRows(items));
+    });
+  }
+
+  async function runSearch() {
+    const q = st.q.trim().toLowerCase();
+    if (!q) { toast('Введите предмет или день недели'); return; }
+    st.loading = true;
+    st.error = null;
+    renderResults();
+    try {
+      const cid = await ensureClass();
+      const from = new Date(st.from); from.setHours(0, 0, 0, 0);
+      const to = new Date(st.to); to.setHours(23, 59, 59, 999);
+      const entries = await Diary.getDairy(cid, Prefs.studentId(), from, to);
+      const wd = WEEKDAYS_RU[q];
+      st.results = entries
+        .filter((e) => {
+          const subjectMatch = (e.subjectName || '').toLowerCase().indexOf(q) >= 0;
+          const dayMatch = wd != null && new Date(e.date).getDay() === wd;
+          return subjectMatch || dayMatch;
+        })
+        .sort((a, b) => new Date(a.date) - new Date(b.date));
+      st.searched = true;
+    } catch (e) {
+      st.error = e.message;
+    }
+    st.loading = false;
+    renderResults();
+  }
+
+  const input = $('sQuery');
+  input.addEventListener('input', () => { st.q = input.value; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') runSearch(); });
+  $('sGo').onclick = runSearch;
+  $('sFrom').onchange = (e) => {
+    st.from = new Date(e.target.value + 'T00:00:00');
+    if (st.to < st.from) st.to = st.from;
+    st.quick = -1;
+    syncPeriod();
+    if (st.q.trim()) runSearch();
+  };
+  $('sTo').onchange = (e) => {
+    st.to = new Date(e.target.value + 'T00:00:00');
+    if (st.from > st.to) st.from = st.to;
+    st.quick = -1;
+    syncPeriod();
+    if (st.q.trim()) runSearch();
+  };
+
+  syncPeriod();
+  renderResults();
+  input.focus();
+  setSub('по предмету, дню недели или датам');
 }
 
 // ---------------- вход и запуск ----------------
