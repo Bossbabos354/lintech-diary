@@ -257,6 +257,7 @@ const Diary = (() => {
         date, lessonNumber: lessonNum, subjectId,
         subjectName: subjectMap[subjectId] || ('Предмет ' + subjectId),
         theme, homework, mark,
+        markComment: row[11] || '',
         teacherFio: personMap[teacherId] || '',
       });
     }
