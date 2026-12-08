@@ -29,6 +29,13 @@ function dayKey(d) {
 }
 function fmtDM(d) { return d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3); }
 function fmtFull(d) { return DAYS_FULL[(d.getDay() + 6) % 7] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+// В журнале вместо номера урока приходит внутренний ключ (1416331),
+// поэтому показываем номер только если он похож на настоящий.
+function lessonLabel(n) {
+  const v = Number(n);
+  return v >= 1 && v <= 12 ? v + ' урок' : '';
+}
+
 function markClass(mark) {
   const n = parseInt(mark, 10);
   return isNaN(n) ? '' : (n >= 5 ? 'm5' : n >= 4 ? 'm4' : n >= 3 ? 'm3' : 'm2');
@@ -131,11 +138,14 @@ function schoolYearNow() {
 
 // ---------------- данные ----------------
 async function ensureClass() {
+  const key = Prefs.studentId() + '|' + Prefs.uchYear();
   let cid = Prefs.classId();
-  if (cid === -1) {
-    cid = await Diary.getStudentClass(Prefs.studentId(), Prefs.uchYear());
-    Prefs.setClassId(cid);
-  }
+  // Класс привязан к ученику и учебному году: старый id после смены года
+  // или аккаунта даёт пустой журнал.
+  if (cid !== -1 && Prefs.get('diary_class_key', '') === key) return cid;
+  cid = await Diary.getStudentClass(Prefs.studentId(), Prefs.uchYear());
+  Prefs.setClassId(cid);
+  Prefs.set('diary_class_key', key);
   return cid;
 }
 
@@ -498,7 +508,8 @@ function screenDairy(root) {
             '<div class="lavatar" style="background:' + subjColor(it.subjectId) + '">' +
               esc(it.subjectName.trim().slice(0, 2)) + '</div>' +
             '<div class="lbody">' +
-              '<div class="lsubj">' + esc(it.subjectName) + '<span class="ln">' + it.lessonNumber + ' урок</span></div>' +
+              '<div class="lsubj">' + esc(it.subjectName) +
+                (lessonLabel(it.lessonNumber) ? '<span class="ln">' + lessonLabel(it.lessonNumber) + '</span>' : '') + '</div>' +
               (it.theme ? '<div class="ltheme">' + esc(it.theme) + '</div>' : '') +
               (it.homework ? '<div class="lhw">' + icon('homework', 11) + '<span>' + esc(it.homework) + '</span></div>' : '') +
               (it.teacherFio ? '<div class="lteacher">' + esc(it.teacherFio) + '</div>' : '') +
@@ -529,7 +540,8 @@ function openLessonSheet(e) {
   const done = isHwDone(e);
   openSheet(
     '<h3>' + esc(e.subjectName) + '</h3>' +
-    '<div class="sheet-sub">' + esc(fmtFull(new Date(e.date))) + ' · ' + e.lessonNumber + ' урок</div>' +
+    '<div class="sheet-sub">' + esc(fmtFull(new Date(e.date))) +
+      (lessonLabel(e.lessonNumber) ? ' · ' + lessonLabel(e.lessonNumber) : '') + '</div>' +
     '<div class="sheet-block"><div class="lbl">Тема урока</div><div class="txt">' + esc(e.theme || 'Тема не указана') + '</div></div>' +
     (e.mark ? '<div class="sheet-block"><div class="lbl">Оценка за урок</div><div class="txt"><span class="mark ' + markClass(e.mark) + '" style="display:inline-grid">' + esc(e.mark) + '</span></div></div>' : '') +
     (e.markComment ? '<div class="sheet-block"><div class="lbl">За что оценка</div><div class="txt">' + esc(e.markComment) + '</div></div>' : '') +
@@ -1408,6 +1420,42 @@ function searchRanges() {
   ];
 }
 
+// Журнал отдаёт пустоту, если в диапазон попала неделя без данных,
+// поэтому широкий период грузим по неделям и пустые пропускаем.
+async function fetchDairyByWeeks(from, to) {
+  const weeks = [];
+  let cur = mondayOf(from);
+  const end = new Date(to);
+  const guard = 60;
+  while (cur <= end && weeks.length < guard) {
+    weeks.push(new Date(cur));
+    const next = new Date(cur);
+    next.setDate(next.getDate() + 7);
+    cur = next;
+  }
+  const cid = await ensureClass();
+  const sid = Prefs.studentId();
+  const results = [];
+  const batch = 6;
+  for (let i = 0; i < weeks.length; i += batch) {
+    const part = await Promise.all(weeks.slice(i, i + batch).map(async (mon) => {
+      const key = dayKey(mon);
+      if (S.diary.has(key)) return S.diary.get(key);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      sun.setHours(23, 59, 59, 999);
+      let entries = [];
+      try { entries = await Diary.getDairy(cid, sid, mon, sun); } catch (e) { entries = []; }
+      S.diary.set(key, entries);
+      return entries;
+    }));
+    part.forEach((arr) => results.push(...arr));
+  }
+  const a = new Date(from); a.setHours(0, 0, 0, 0);
+  const b = new Date(to); b.setHours(23, 59, 59, 999);
+  return results.filter((e) => e.date >= a && e.date <= b);
+}
+
 function screenSearchScreen(root) {
   const ranges = searchRanges();
   if (!S.search) {
@@ -1469,7 +1517,8 @@ function screenSearchScreen(root) {
       const row = el('div', 'lesson tap');
       row.innerHTML =
         '<div class="lavatar" style="background:' + subjColor(e.subjectId) + '">' + esc((e.subjectName || '').trim().slice(0, 2)) + '</div>' +
-        '<div class="lbody"><div class="lsubj">' + esc(e.subjectName) + '<span class="ln">' + e.lessonNumber + ' урок</span></div>' +
+        '<div class="lbody"><div class="lsubj">' + esc(e.subjectName) +
+          (lessonLabel(e.lessonNumber) ? '<span class="ln">' + lessonLabel(e.lessonNumber) + '</span>' : '') + '</div>' +
           (e.theme ? '<div class="ltheme">' + esc(e.theme) + '</div>' : '') +
           (e.homework ? '<div class="lhw">' + icon('homework', 11) + '<span>' + esc(e.homework) + '</span></div>' : '') +
         '</div>' +
@@ -1526,10 +1575,7 @@ function screenSearchScreen(root) {
     st.error = null;
     renderResults();
     try {
-      const cid = await ensureClass();
-      const from = new Date(st.from); from.setHours(0, 0, 0, 0);
-      const to = new Date(st.to); to.setHours(23, 59, 59, 999);
-      const entries = await Diary.getDairy(cid, Prefs.studentId(), from, to);
+      const entries = await fetchDairyByWeeks(st.from, st.to);
       const wd = WEEKDAYS_RU[q];
       const found = entries
         .filter((e) => {
@@ -1628,7 +1674,7 @@ function showLogin() {
 }
 
 function logout() {
-  ['diary_login', 'diary_password', 'diary_student_id', 'diary_uch_year', 'diary_user_id', 'diary_class_id']
+  ['diary_login', 'diary_password', 'diary_student_id', 'diary_uch_year', 'diary_user_id', 'diary_class_id', 'diary_class_key']
     .forEach(Prefs.del);
   S.subjects = null; S.schedule = null; S.diary.clear(); S.user = null;
   showLogin();
