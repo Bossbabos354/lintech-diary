@@ -192,8 +192,11 @@ class DiaryWidget : AppWidgetProvider() {
         private data class MarkStyle(val background: Int, val textColor: Int)
 
         private fun markStyle(mark: String): MarkStyle {
+            val letter = mark.replace("!", "").trim().uppercase()
+            val positive = letter == "У" || letter == "ЗАЧТ" || letter == "ЗАЧ" || letter == "З"
             val digit = mark.firstOrNull { it.isDigit() }?.digitToIntOrNull()
             return when {
+                positive -> MarkStyle(R.drawable.wg_chip_green, 0xFF4DB6AC.toInt())
                 digit == null -> MarkStyle(R.drawable.wg_chip_lav, 0xFFB39DDB.toInt())
                 digit >= 5 -> MarkStyle(R.drawable.wg_chip_green, 0xFF4DB6AC.toInt())
                 digit == 4 -> MarkStyle(R.drawable.wg_chip_amber, 0xFFF5A623.toInt())

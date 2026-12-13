@@ -17,9 +17,16 @@ object MarkStyle {
 
     private fun valueOf(mark: String): Int? = mark.removePrefix("!").toIntOrNull()
 
+    /** «У» — уважительная причина, «ЗАЧТ» — зачёт: отмечаем зелёным, как отличную оценку. */
+    private fun isPositive(mark: String): Boolean {
+        val m = mark.removePrefix("!").trim().uppercase()
+        return m == "У" || m == "ЗАЧТ" || m == "ЗАЧ" || m == "З"
+    }
+
     /** Цвет оценки в виде ARGB — для View-адаптера. */
     fun argb(mark: String): Int = when {
         mark.startsWith("!") -> BAD
+        isPositive(mark) -> EXCELLENT
         (valueOf(mark) ?: 0) >= 4 -> EXCELLENT
         valueOf(mark) == 3 -> GOOD
         else -> BAD

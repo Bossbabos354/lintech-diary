@@ -51,11 +51,18 @@
   const SUBJ_COLORS = ['#7c4dff', '#ff4081', '#00bfa6', '#ff9800', '#42a5f5',
     '#ab47bc', '#26a69a', '#ef5350', '#5c6bc0', '#8d6e63', '#66bb6a', '#ec407a'];
   const subjColor = (id) => SUBJ_COLORS[((Number(id) % SUBJ_COLORS.length) + SUBJ_COLORS.length) % SUBJ_COLORS.length];
+  // «У» — уважительная причина, «ЗАЧТ» — зачёт: зелёные, как отличная оценка.
+  const positiveMark = (m) => {
+    const v = String(m == null ? '' : m).replace(/^!/, '').trim().toUpperCase();
+    return v === 'У' || v === 'ЗАЧТ' || v === 'ЗАЧ' || v === 'З';
+  };
   const markClass = (m) => {
+    if (positiveMark(m)) return 'm5';
     const n = parseInt(m, 10);
     return isNaN(n) ? 'm4' : n >= 5 ? 'm5' : n >= 4 ? 'm4' : n >= 3 ? 'm3' : 'm2';
   };
   const markColor = (m) => {
+    if (positiveMark(m)) return 'var(--success)';
     const n = parseInt(m, 10);
     return isNaN(n) ? 'var(--text-3)' : n >= 5 ? 'var(--success)' : n >= 4 ? 'var(--accent)' : n >= 3 ? 'var(--warning)' : 'var(--danger)';
   };
