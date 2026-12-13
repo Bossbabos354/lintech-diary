@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import ru.school28.diary.Haptics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +98,7 @@ fun GlassSurface(
             interactionSource = interaction,
             indication = null,
         ) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            Haptics.light(LocalContext.current)
             onClick()
         }
     } else {
@@ -276,7 +277,7 @@ fun GlassButton(
                 indication = null,
                 enabled = enabled && !loading,
             ) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Haptics.medium(LocalContext.current)
                 onClick()
             },
         contentAlignment = Alignment.Center,
@@ -409,7 +410,7 @@ fun GlassChip(
                 GlassShape.pill,
             )
             .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Haptics.light(LocalContext.current)
                 onClick()
             }
             .padding(horizontal = if (compact) 12.dp else 15.dp),
@@ -481,7 +482,7 @@ fun GlassSegmented(
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                Haptics.light(LocalContext.current)
                                 onSelect(index)
                             },
                         contentAlignment = Alignment.Center,
@@ -527,7 +528,7 @@ fun GlassSwitch(
             .clip(GlassShape.pill)
             .background(track)
             .clickable(enabled = enabled) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Haptics.light(LocalContext.current)
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.CenterStart,

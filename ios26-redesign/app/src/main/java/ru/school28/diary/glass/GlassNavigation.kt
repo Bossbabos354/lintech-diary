@@ -185,9 +185,7 @@ fun GlassTabBar(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                             ) {
-                                if (ru.school28.diary.Prefs.isHapticsOn(context)) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
+                                ru.school28.diary.Haptics.light(context)
                                 onSelect(index)
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
