@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.school28.diary.Haptics
 import ru.school28.diary.MainActivity
 import ru.school28.diary.Prefs
 import ru.school28.diary.api.ApiClient
@@ -246,6 +247,7 @@ private fun GoalCard(
     onDelete: () -> Unit,
 ) {
     val colors = Glass.colors
+    val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val marks = remember(subject, goal.periodKey) {
         if (subject == null) emptyList() else GoalMath.marksForLessons(subject, goal.periodKey)
@@ -291,7 +293,7 @@ private fun GoalCard(
                     .clip(RoundedCornerShape(15.dp))
                     .background(MarkStyle.color(goal.targetMark.toString()).copy(alpha = 0.15f))
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        Haptics.medium(ctx)
                         onDelete()
                     },
                 contentAlignment = Alignment.Center,

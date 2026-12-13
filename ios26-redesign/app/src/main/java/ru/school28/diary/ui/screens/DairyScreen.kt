@@ -70,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.school28.diary.Haptics
 import ru.school28.diary.MainActivity
 import ru.school28.diary.Prefs
 import ru.school28.diary.api.ApiClient
@@ -504,7 +505,7 @@ private fun DaySection(
                     doneVersion = doneVersion,
                     onToggleDone = onToggleDone,
                     onClick = { onLessonClick(entry) },
-                    hapticTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    hapticTap = { Haptics.light(ctx) },
                     highlighted = highlightKey == lessonKey(entry),
                 )
                 if (index != dayEntries.lastIndex) {
@@ -678,6 +679,7 @@ private fun LessonRow(
 @Composable
 private fun HomeworkCheck(isDone: Boolean, onToggle: () -> Unit) {
     val colors = Glass.colors
+    val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (isDone) 1f else 0.92f,
@@ -700,7 +702,7 @@ private fun HomeworkCheck(isDone: Boolean, onToggle: () -> Unit) {
             .clip(RoundedCornerShape(13.dp))
             .background(bg)
             .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                Haptics.medium(ctx)
                 onToggle()
             },
         contentAlignment = Alignment.Center,

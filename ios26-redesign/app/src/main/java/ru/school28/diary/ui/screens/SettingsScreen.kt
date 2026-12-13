@@ -74,6 +74,7 @@ import ru.school28.diary.NotificationScheduler
 import ru.school28.diary.NotificationStore
 import ru.school28.diary.NotificationsActivity
 import ru.school28.diary.AppearanceActivity
+import ru.school28.diary.Haptics
 import ru.school28.diary.Prefs
 import ru.school28.diary.SplashActivity
 import ru.school28.diary.WidgetGalleryActivity
@@ -311,15 +312,7 @@ fun SettingsScreen(
                         onCheckedChange = { enabled ->
                             hapticsOn = enabled
                             Prefs.setHaptics(ctx, enabled)
-                            if (enabled) {
-                                val v = ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
-                                if (android.os.Build.VERSION.SDK_INT >= 26) {
-                                    v.vibrate(android.os.VibrationEffect.createOneShot(18, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    v.vibrate(18)
-                                }
-                            }
+                            if (enabled) Haptics.medium(ctx)
                         },
                         dividerAfter = false,
                     )

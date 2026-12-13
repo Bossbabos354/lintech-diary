@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ru.school28.diary.Haptics
 import ru.school28.diary.Prefs
 import ru.school28.diary.api.ApiClient
 import ru.school28.diary.api.DairyEntry
@@ -370,6 +371,7 @@ private fun DayHomeworkRow(
 @Composable
 private fun HomeworkCheck(isDone: Boolean, onToggle: () -> Unit) {
     val colors = Glass.colors
+    val ctx = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (isDone) 1f else 0.92f,
@@ -392,7 +394,7 @@ private fun HomeworkCheck(isDone: Boolean, onToggle: () -> Unit) {
             .clip(RoundedCornerShape(13.dp))
             .background(bg)
             .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                Haptics.medium(ctx)
                 onToggle()
             },
         contentAlignment = Alignment.Center,
