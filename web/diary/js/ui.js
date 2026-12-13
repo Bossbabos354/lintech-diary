@@ -158,9 +158,13 @@
     if (S.subjects && fresh && !force) return S.subjects;
     const cid = await ensureClass();
     const had = S.subjects;
-    S.subjects = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
-    S.subjectsAt = Date.now();
-    Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: S.subjects });
+    const latest = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
+    // Пустой ответ не затирает сохранённые оценки (сервер бывает перегружен).
+    if (latest.length || !had || !had.length) {
+      S.subjects = latest;
+      S.subjectsAt = Date.now();
+      Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: S.subjects });
+    }
     try { recordNewMarks(S.subjects); } catch (e) {}
     if (had && !force && (S.route.screen === 'marks' || S.route.screen === 'subject')) render();
     return S.subjects;
@@ -172,8 +176,49 @@
     if (S.diary.has(key) && !force) return S.diary.get(key);
     const cid = await ensureClass();
     const entries = await Diary.getDairy(cid, Store.studentId(), monday, sunday);
-    S.diary.set(key, entries);
-    return entries;
+    // Пустой ответ не должен затирать сохранённые данные: сервер журнала
+    // иногда отдаёт пустоту при перегрузке, и кэш иначе теряется.
+    const cached = S.diary.get(key);
+    if (entries.length || !Array.isArray(cached) || !cached.length) {
+      S.diary.set(key, entries);
+    }
+    saveDiaryCache();
+    return S.diary.get(key) || entries;
+  }
+
+  // Последние недели кладём в localStorage: при следующем запуске дневник
+  // показывается сразу, не дожидаясь медленного журнала.
+  function saveDiaryCache() {
+    try {
+      const weeks = {};
+      const keys = Array.from(S.diary.keys()).slice(-8);
+      keys.forEach((k) => {
+        const list = S.diary.get(k);
+        if (Array.isArray(list) && list.length) weeks[k] = list;
+      });
+      Store.setJson(Store.KEYS.diaryCache, { at: Date.now(), weeks });
+    } catch (e) { /* хранилище недоступно — работаем без кэша */ }
+  }
+
+  function seedFromCache() {
+    if (!S.subjects) {
+      const cached = Store.getJson(Store.KEYS.marksCache, null);
+      if (cached && Array.isArray(cached.data)) {
+        S.subjects = reviveSubjects(cached.data);
+        S.subjectsAt = cached.at || 0;
+      }
+    }
+    if (!S.diary.size) {
+      const cached = Store.getJson(Store.KEYS.diaryCache, null);
+      const weeks = cached && cached.weeks;
+      if (weeks && typeof weeks === 'object') {
+        Object.keys(weeks).forEach((key) => {
+          const list = weeks[key];
+          if (!Array.isArray(list)) return;
+          S.diary.set(key, list.map((e) => ({ ...e, date: e.date ? new Date(e.date) : null })));
+        });
+      }
+    }
   }
 
   async function fetchDairyByWeeks(from, to) {
@@ -1616,9 +1661,12 @@
       (async () => {
         try {
           const subjects = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
-          S.subjects = subjects;
-          S.subjectsAt = Date.now();
-          Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: subjects });
+          // Пустой ответ не должен стереть сохранённые оценки.
+          if (subjects.length || !S.subjects || !S.subjects.length) {
+            S.subjects = subjects;
+            S.subjectsAt = Date.now();
+            Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: subjects });
+          }
           splashSet(iM, 'ok');
           const period = subjects.flatMap((x) => Diary.currentPeriodLessons(x));
           const avg = Diary.weightedAverage(period);
@@ -1632,7 +1680,13 @@
         try {
           const { monday, sunday } = Diary.weekRange(0);
           const lessons = await Diary.getDairy(cid, Store.studentId(), monday, sunday);
-          S.diary.set(U.dateKey(monday), lessons);
+          // Пустой ответ не стирает уже сохранённую неделю.
+          const weekKey = U.dateKey(monday);
+          const cachedWeek = S.diary.get(weekKey);
+          if (lessons.length || !Array.isArray(cachedWeek) || !cachedWeek.length) {
+            S.diary.set(weekKey, lessons);
+          }
+          saveDiaryCache();
           splashSet(iD, 'ok');
           const withHw = lessons.filter((x) => x.homework).length;
           const withMark = lessons.filter((x) => x.mark).length;
@@ -1656,34 +1710,43 @@
     if (sp) sp.hidden = true;
     ov.hidden = false;
     requestAnimationFrame(() => ov.classList.add('show'));
-    setTimeout(() => ov.classList.add('flip'), 260);
-    setTimeout(() => ov.classList.add('wave'), 620);
-    setTimeout(() => ov.classList.add('gone'), 1600);
+    setTimeout(() => ov.classList.add('flip'), 160);
+    setTimeout(() => ov.classList.add('wave'), 340);
+    setTimeout(() => ov.classList.add('gone'), 820);
     setTimeout(() => {
       // Сначала полностью убираем выход, потом показываем дневник —
       // так логотип не наслаивается на интерфейс.
       ov.hidden = true;
       ov.classList.remove('show', 'flip', 'wave', 'gone');
       done();
-    }, 1950);
+    }, 1000);
   }
 
   async function boot() {
     applyTheme();
     const hasCreds = !!(Store.login() && Store.password());
+    // Сначала показываем последние сохранённые данные, сеть догружается в фоне.
+    seedFromCache();
+    const hasCache = !!S.subjects || S.diary.size > 0;
     splashRender();
 
+    // С закэшированными данными интерфейс можно показать почти сразу;
+    // без кэша даём серверу короткий шанс, но не больше 8 секунд.
     let timedOut = false;
-    const timeout = new Promise((resolve) => setTimeout(() => { timedOut = true; resolve(); }, 25000));
-    await Promise.race([splashConnect(), timeout]);
+    const budget = hasCache ? 1500 : 8000;
+    const timeout = new Promise((resolve) => setTimeout(() => { timedOut = true; resolve(); }, budget));
+    const net = splashConnect();
+    await Promise.race([net, timeout]);
     if (timedOut) {
       const last = Splash.lines.length - 1;
       if (last >= 0 && Splash.lines[last].state === 'run') splashSet(last, 'err');
-      const i = splashLine('сервер не ответил, продолжаю');
-      splashSet(i, 'err');
+      const i = splashLine(hasCache ? 'показываю сохранённые данные' : 'сервер не ответил, продолжаю');
+      splashSet(i, hasCache ? 'ok' : 'err');
       splashProgress(1);
     }
-    await new Promise((r) => setTimeout(r, 350));
+    // Загрузка не должна задерживать показ: результат придёт и обновит экран.
+    net.catch(() => {});
+    await new Promise((r) => setTimeout(r, hasCache ? 150 : 250));
     runOutro(() => {
       if (hasCreds && Store.login()) showApp();
       else showLogin();

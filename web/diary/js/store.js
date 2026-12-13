@@ -23,6 +23,7 @@
     quietTo: 'lt_quiet_to',
     digest: 'lt_digest',
     marksCache: 'lt_marks_cache',
+    diaryCache: 'lt_diary_cache',
     scheduleCache: 'lt_schedule_cache_v3',
     comments: 'lt_mark_comments',
   };

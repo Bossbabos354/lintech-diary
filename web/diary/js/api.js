@@ -82,11 +82,34 @@ const Diary = (() => {
   }
 
   // ---- HTTP через прокси ----
-  async function request(endpoint, params, isGet) {
+  // Облачная функция нестабильна при 5+ одновременных вызовах: в замерах от
+  // 14.12.2026 пять параллельных запросов то отвечали за 0,9 с, то висели
+  // 20–60 с и обрывались. Поэтому держим не больше 3 запросов одновременно,
+  // ограничиваем каждый 20 секундами и один раз повторяем при сетевой ошибке.
+  const MAX_PARALLEL = 3;
+  const REQUEST_TIMEOUT_MS = 20000;
+  const REQUEST_ATTEMPTS = 2;
+  let activeRequests = 0;
+  const waitQueue = [];
+
+  function acquireSlot() {
+    if (activeRequests < MAX_PARALLEL) {
+      activeRequests++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => waitQueue.push(resolve));
+  }
+  function releaseSlot() {
+    const next = waitQueue.shift();
+    if (next) { next(); return; }
+    activeRequests--;
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function requestOnce(endpoint, params, isGet) {
     const cookie = buildCookie(endpoint);
     const ctrl = new AbortController();
-    // Активность сервера АВЕРС: таймаут на весь запрос как в приложении (120 c).
-    const timer = setTimeout(() => ctrl.abort(), 120000);
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
     let resp;
     try {
       resp = await fetch(PROXY, {
@@ -96,15 +119,49 @@ const Diary = (() => {
         signal: ctrl.signal,
       });
     } catch (e) {
-      clearTimeout(timer);
-      if (e.name === 'AbortError') throw new Error('Сервер журнала не отвечает (таймаут). Попробуйте ещё раз.');
-      throw e;
+      if (e.name === 'AbortError') {
+        const err = new Error('Сервер журнала не отвечает (таймаут). Попробуйте ещё раз.');
+        err.retryable = true;
+        throw err;
+      }
+      const err = new Error('Нет связи с сервером журнала: ' + (e.message || 'сеть'));
+      err.retryable = true;
+      throw err;
     } finally {
       clearTimeout(timer);
     }
-    const data = await resp.json();
+    if (resp.status >= 500 || resp.status === 429) {
+      const err = new Error('Сервер журнала перегружен (HTTP ' + resp.status + ')');
+      err.retryable = true;
+      throw err;
+    }
+    let data;
+    try {
+      data = await resp.json();
+    } catch (e) {
+      const err = new Error('Некорректный ответ прокси');
+      err.retryable = true;
+      throw err;
+    }
     if (!data.ok) throw new Error(data.error || 'Ошибка прокси');
     return data.text;
+  }
+
+  async function request(endpoint, params, isGet) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < REQUEST_ATTEMPTS; attempt++) {
+      await acquireSlot();
+      try {
+        return await requestOnce(endpoint, params, isGet);
+      } catch (e) {
+        lastErr = e;
+      } finally {
+        releaseSlot();
+      }
+      if (!lastErr.retryable) throw lastErr;
+      if (attempt < REQUEST_ATTEMPTS - 1) await sleep(700 * (attempt + 1));
+    }
+    throw lastErr;
   }
   const post = (ep, p) => request(ep, p, false);
   const get = (ep) => request(ep, {}, true);
