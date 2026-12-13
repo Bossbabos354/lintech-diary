@@ -708,11 +708,11 @@
 
         const hero = el('div', 'card hero');
         hero.innerHTML = '<div class="cap">Общий средний балл</div>' +
-          '<div class="big" style="color:' + gradeColor(overall) + '"><span class="num">0,00</span>' +
-            (overall == null ? '' : '<small>из 5</small>') + '</div>' +
+          '<div class="big" style="color:' + gradeColor(overall) + '">' +
+            (overall == null ? '—' : '<span class="num">0,00</span><small>из 5</small>') + '</div>' +
           '<div class="note">' + subjects.length + ' предметов · ' + periodMarks.length + ' оценок</div>';
         load.appendChild(hero);
-        if (window.FX) window.FX.animateNumber(hero.querySelector('.num'), 0, overall, { decimals: 2 });
+        if (window.FX && overall != null) window.FX.animateNumber(hero.querySelector('.num'), 0, overall, { decimals: 2 });
         load.appendChild(criticalBlock(subjects));
 
         const week = el('button', 'pill', 'Итоги недели →');
@@ -806,11 +806,11 @@
       '<div class="avatar" style="view-transition-name:subj-avatar;background:' + subjColor(s.subjectId) + '">' + esc(initials(s.subjectName)) + '</div>' +
       '<div class="subject-name" style="font-size:17px">' + esc(s.subjectName) + '</div></div>' +
       '<div class="cap">Средний балл за период</div>' +
-      '<div class="big" style="color:' + gradeColor(avg) + '"><span class="num">0,00</span>' +
-      (avg == null ? '' : '<small>из 5</small>') + '</div>' +
+      '<div class="big" style="color:' + gradeColor(avg) + '">' +
+      (avg == null ? '—' : '<span class="num">0,00</span><small>из 5</small>') + '</div>' +
       '<div class="note">' + esc(s.teacherName || '') + '</div>';
     root.appendChild(hero);
-    if (window.FX) window.FX.animateNumber(hero.querySelector('.num'), 0, avg, { decimals: 2 });
+    if (window.FX && avg != null) window.FX.animateNumber(hero.querySelector('.num'), 0, avg, { decimals: 2 });
 
     const forecast = el('div', 'card forecast');
     forecast.innerHTML = '<div class="lbl">Что будет, если</div>' +
