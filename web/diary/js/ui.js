@@ -1645,13 +1645,20 @@
   function runOutro(done) {
     const sp = $('splash');
     const ov = $('outro');
+    // Терминал убираем сразу: иначе его логотип просвечивает сквозь выход.
+    if (sp) sp.hidden = true;
     ov.hidden = false;
     requestAnimationFrame(() => ov.classList.add('show'));
-    setTimeout(() => { if (sp) sp.hidden = true; }, 80);
     setTimeout(() => ov.classList.add('flip'), 260);
     setTimeout(() => ov.classList.add('wave'), 620);
-    setTimeout(() => { ov.classList.add('gone'); done(); }, 1750);
-    setTimeout(() => { ov.hidden = true; ov.classList.remove('show', 'flip', 'wave', 'gone'); }, 2200);
+    setTimeout(() => ov.classList.add('gone'), 1600);
+    setTimeout(() => {
+      // Сначала полностью убираем выход, потом показываем дневник —
+      // так логотип не наслаивается на интерфейс.
+      ov.hidden = true;
+      ov.classList.remove('show', 'flip', 'wave', 'gone');
+      done();
+    }, 1950);
   }
 
   async function boot() {
