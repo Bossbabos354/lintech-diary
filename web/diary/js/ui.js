@@ -1420,7 +1420,7 @@
 
     root.appendChild(el('div', 'section', 'О приложении'));
     const about = el('div', 'card rows');
-    about.innerHTML = row('info', 'Версия', '3.0.4 · ios26', '', '') +
+    about.innerHTML = row('info', 'Версия', '3.1 · ios26', '', '') +
       row('download', 'Релизы и APK', 'github.com/Bossbabos354/lintech-diary', '↗', 'releases') +
       row('logout', 'Выйти из аккаунта', '', '', 'logout');
     root.appendChild(about);

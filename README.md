@@ -4,11 +4,11 @@
 
 # ЛинТех 28
 
-**Электронный дневник школы №28 — Android, браузер и ПК**
+**Электронный дневник школы №28 — Android и браузер**
 
 <a href="https://bossbabos354.github.io/lintech-diary/"><img alt="Сайт" src="https://img.shields.io/badge/Сайт-открыть-5A5AF2?style=for-the-badge"></a>
 <a href="https://bossbabos354.github.io/lintech-diary/diary/"><img alt="Веб-версия" src="https://img.shields.io/badge/Веб--версия-дневник-9D6BFF?style=for-the-badge"></a>
-<a href="https://github.com/Bossbabos354/lintech-diary/releases/latest"><img alt="Скачать APK" src="https://img.shields.io/badge/Android-3.0.4-2EBE72?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/Bossbabos354/lintech-diary/releases/latest"><img alt="Скачать APK" src="https://img.shields.io/badge/Android-3.1-2EBE72?style=for-the-badge&logo=android&logoColor=white"></a>
 <a href="https://github.com/Bossbabos354/lintech-diary/releases"><img alt="Релизы" src="https://img.shields.io/badge/Релизы-все%20версии-111219?style=for-the-badge&logo=github&logoColor=white"></a>
 
 </div>
@@ -54,7 +54,6 @@
 | `ios26-redesign/` | Android-приложение: Kotlin, Jetpack Compose, виджеты, тёмная и книжная темы |
 | `web/` | Сайт и веб-версия дневника: `diary/`, лендинг, админка, данные в `data/` |
 | `web/yandex/` | Прокси к журналу для веба (Yandex Cloud Functions) |
-| `desktop/` | Десктопная версия на Compose Desktop |
 | `updateserver/` | Старый сервер обновлений |
 
 ## Сборка
@@ -81,16 +80,6 @@ python3 -m http.server 8000
 
 Вход в журнал идёт через прокси `web/yandex/index.js`, развёрнутый в Yandex
 Cloud Functions: браузер не может отправить нужные журналу cookie напрямую.
-
-### ПК
-
-```bash
-cd desktop
-./gradlew run
-./gradlew packageDeb          # Debian/Ubuntu
-./gradlew packageRpmWithMenu  # Fedora/RHEL
-./gradlew packageMsi          # Windows + WiX Toolset 3
-```
 
 ## Данные
 
