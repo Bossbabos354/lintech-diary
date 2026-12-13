@@ -133,6 +133,7 @@ fun GlassTabBar(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val indicator by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 300f),
@@ -184,7 +185,9 @@ fun GlassTabBar(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
                             ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (ru.school28.diary.Prefs.isHapticsOn(context)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
                                 onSelect(index)
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,

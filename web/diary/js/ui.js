@@ -15,6 +15,7 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt2 = (v) => (v == null ? '—' : v.toFixed(2).replace('.', ','));
   const isNum = (v) => v != null && !isNaN(v);
+  const hap = () => (window.FX ? window.FX.Haptics : { light() {}, medium() {}, success() {}, error() {} });
 
   // ---------------- иконки ----------------
   const ICONS = {
@@ -94,10 +95,12 @@
       });
     } catch (e) {}
   }
-  function setTheme(t) {
+  function setTheme(t, ev) {
     Store.setTheme(t);
-    applyTheme();
-    render();
+    const x = ev && ev.clientX != null ? ev.clientX : window.innerWidth / 2;
+    const y = ev && ev.clientY != null ? ev.clientY : 60;
+    const apply = () => { applyTheme(); render(); };
+    if (window.FX) window.FX.themeCircle(x, y, apply); else apply();
     toast('Тема: ' + ({ system: 'системная', light: 'светлая', dark: 'тёмная', zhan: 'книжная' }[t] || t));
   }
 
@@ -326,7 +329,7 @@
   function go(route) {
     S.route = route;
     window.scrollTo({ top: 0 });
-    render();
+    if (window.FX) window.FX.transition(render); else render();
   }
   function back() {
     if (S.route.back) return go(S.route.back);
@@ -350,6 +353,7 @@
       week: ['Итоги недели', 'с понедельника по воскресенье'],
       day: [r.title || 'Итоги дня', ''],
       critical: ['Критические предметы', 'низкий балл или много двоек'],
+      subjects: ['Предметы', 'скрытие, избранное и порядок'],
     };
     return map[r.screen] || ['ЛинТех 28', ''];
   }
@@ -409,15 +413,22 @@
     if (!visible) return;
     const names = { dairy: 'Дневник', schedule: 'Расписание', marks: 'Оценки', goals: 'Цели', events: 'События' };
     const active = S.route.tab || S.route.screen;
-    bar.innerHTML = TABS.map((t) =>
+    const idx = Math.max(0, TABS.indexOf(active));
+    bar.innerHTML = '<span class="tab-ind" style="transform:translateX(' + (idx * 100) + '%)"></span>' +
+      TABS.map((t) =>
       '<button class="tab' + (t === active ? ' on' : '') + '" data-tab="' + t + '">' +
         '<span class="ico">' + icon(t, 21) + '</span><span>' + names[t] + '</span></button>').join('');
     bar.querySelectorAll('[data-tab]').forEach((b) => {
-      b.onclick = () => go({ screen: b.dataset.tab, tab: b.dataset.tab });
+      b.onclick = () => {
+        if ((S.route.tab || S.route.screen) === b.dataset.tab) return;
+        hap().light();
+        go({ screen: b.dataset.tab, tab: b.dataset.tab });
+      };
     });
   }
 
   function render() {
+    if (S.nextTimer) { clearInterval(S.nextTimer); S.nextTimer = null; }
     renderHeader();
     renderTabbar();
     const content = $('content');
@@ -430,8 +441,10 @@
       appearance: screenAppearance, notifications: screenNotifications,
       export: screenExport, search: screenSearch, subject: screenSubject,
       week: screenWeek, day: screenDay, critical: screenCritical,
+      subjects: screenSubjects,
     };
     (map[S.route.screen] || screenDairy)(root);
+    if (window.FX) window.FX.pullToRefresh(content, refreshCurrent);
   }
 
   // ---------------- шторки ----------------
@@ -444,6 +457,7 @@
     ov.hidden = false;
     requestAnimationFrame(() => ov.classList.add('show'));
     ov.onclick = (e) => { if (e.target === ov) closeSheet(); };
+    if (window.FX) window.FX.sheetDrag(sheet, closeSheet);
     if (mount) mount(sheet);
   }
   function closeSheet() {
@@ -470,6 +484,16 @@
         S.weekOffset = b.dataset.w === '0' ? 0 : offset + Number(b.dataset.w);
         render();
       };
+    });
+
+    const nextBox = el('div', 'next-lesson');
+    nextBox.hidden = true;
+    root.appendChild(nextBox);
+    if (offset === 0) fillNextLesson(nextBox);
+
+    if (window.FX) window.FX.swipe(root, {
+      onLeft: () => { S.weekOffset = offset + 1; render(); },
+      onRight: () => { S.weekOffset = offset - 1; render(); },
     });
 
     const list = el('div', 'stagger');
@@ -542,6 +566,13 @@
       check.onclick = (e) => {
         e.stopPropagation();
         Store.toggleHw(it);
+        const nowDone = Store.isHwDone(it);
+        const dayEntries = (S.diary.get(U.dateKey(it.date)) || S.diary.get(Array.from(S.diary.keys()).find((k) => S.diary.get(k).some((x) => U.sameDay(x.date, it.date)))) || []);
+        const hw = dayEntries.filter((x) => x.homework);
+        const allDone = hw.length > 0 && hw.every(Store.isHwDone);
+        if (nowDone) { hap().success(); check.classList.add('pop'); }
+        else hap().light();
+        if (nowDone && allDone && window.FX) window.FX.confetti(e.clientX, e.clientY);
         render();
       };
     }
@@ -584,6 +615,10 @@
     });
     root.appendChild(days);
 
+    if (window.FX) window.FX.swipe(root, {
+      onLeft: () => { S.schedDay = Math.min(5, day + 1); render(); },
+      onRight: () => { S.schedDay = Math.max(0, day - 1); render(); },
+    });
     const cls = Store.className();
     const body = el('div');
     root.appendChild(body);
@@ -673,10 +708,11 @@
 
         const hero = el('div', 'card hero');
         hero.innerHTML = '<div class="cap">Общий средний балл</div>' +
-          '<div class="big" style="color:' + gradeColor(overall) + '">' + (overall == null ? '—' : overall.toFixed(2).replace('.', ',')) +
+          '<div class="big" style="color:' + gradeColor(overall) + '"><span class="num">0,00</span>' +
             (overall == null ? '' : '<small>из 5</small>') + '</div>' +
           '<div class="note">' + subjects.length + ' предметов · ' + periodMarks.length + ' оценок</div>';
         load.appendChild(hero);
+        if (window.FX) window.FX.animateNumber(hero.querySelector('.num'), 0, overall, { decimals: 2 });
         load.appendChild(criticalBlock(subjects));
 
         const week = el('button', 'pill', 'Итоги недели →');
@@ -684,8 +720,13 @@
         week.onclick = () => go({ screen: 'week', tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
         load.appendChild(week);
 
+        load.appendChild(dynamicsBlock(subjects));
+        const visible = subjects.filter((s) => !Store.isSubjectHidden(s.subjectId));
+        const favs = visible.filter((s) => Store.isSubjectFav(s.subjectId));
+        const rest = visible.filter((s) => !Store.isSubjectFav(s.subjectId));
         const list = el('div', 'stagger');
-        subjects.slice().sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru'))
+        favs.sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru'))
+          .concat(rest.sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru')))
           .forEach((s) => list.appendChild(subjectCard(s)));
         load.appendChild(list);
         setSubFor('marks', subjects.length + ' предметов · ' + periodMarks.length + ' оценок');
@@ -746,7 +787,13 @@
       (recent.length ? '<div class="chips">' + recent.map((m) =>
         '<span class="chip" style="color:' + markColor(m.mark) + ';background:rgba(120,126,160,.14)">' + esc(m.mark) + '</span>').join('') + '</div>' : '') +
       '<div class="subj-avg">' + (avg == null ? 'Нет оценок за период' : 'Средний за период: <b style="color:' + gradeColor(avg) + '">' + avg.toFixed(2).replace('.', ',') + '</b>') + '</div>';
-    card.onclick = () => go({ screen: 'subject', id: s.subjectId, tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+    card.onclick = () => {
+      const av = card.querySelector('.avatar');
+      const chip = card.querySelector('.avgchip');
+      if (av) av.style.viewTransitionName = 'subj-avatar';
+      if (chip) chip.style.viewTransitionName = 'subj-avg';
+      go({ screen: 'subject', id: s.subjectId, tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+    };
     return card;
   }
 
@@ -755,11 +802,40 @@
     if (!s) { root.innerHTML = '<div class="card empty">Предмет не найден</div>'; return; }
     const avg = Diary.currentPeriodAverage(s);
     const hero = el('div', 'card hero');
-    hero.innerHTML = '<div class="cap">Средний балл за период</div>' +
-      '<div class="big" style="color:' + gradeColor(avg) + '">' + (avg == null ? '—' : avg.toFixed(2).replace('.', ',')) +
+    hero.innerHTML = '<div class="subject-head" style="margin-bottom:10px">' +
+      '<div class="avatar" style="view-transition-name:subj-avatar;background:' + subjColor(s.subjectId) + '">' + esc(initials(s.subjectName)) + '</div>' +
+      '<div class="subject-name" style="font-size:17px">' + esc(s.subjectName) + '</div></div>' +
+      '<div class="cap">Средний балл за период</div>' +
+      '<div class="big" style="color:' + gradeColor(avg) + '"><span class="num">0,00</span>' +
       (avg == null ? '' : '<small>из 5</small>') + '</div>' +
       '<div class="note">' + esc(s.teacherName || '') + '</div>';
     root.appendChild(hero);
+    if (window.FX) window.FX.animateNumber(hero.querySelector('.num'), 0, avg, { decimals: 2 });
+
+    const forecast = el('div', 'card forecast');
+    forecast.innerHTML = '<div class="lbl">Что будет, если</div>' +
+      '<div class="muted">Получу ещё одну оценку:</div><div class="row2" style="margin-top:8px">' +
+      [5, 4, 3, 2].map((m) => '<button class="pill" data-if="' + m + '">' + m + '</button>').join('') + '</div>' +
+      '<div class="if-out">—</div>';
+    root.appendChild(forecast);
+    const lessons = s.marks.filter((m) => m.mark).map((m) => ({ mark: m.mark, weight: m.weight }));
+    forecast.querySelectorAll('[data-if]').forEach((b) => {
+      b.onclick = () => {
+        const v = Number(b.dataset.if);
+        const out = forecast.querySelector('.if-out');
+        const w = 1;
+        const sum = lessons.reduce((a, m) => a + (parseInt(m.mark, 10) || 0) * (Number(m.weight) > 0 ? Number(m.weight) : 1), 0);
+        const tot = lessons.reduce((a, m) => a + (Number(m.weight) > 0 ? Number(m.weight) : 1), 0);
+        const next = (sum + v * w) / (tot + w);
+        out.innerHTML = 'Средний станет <b style="color:' + gradeColor(next) + '">' + next.toFixed(2).replace('.', ',') + '</b>';
+        hap().light();
+      };
+    });
+
+    const fav = el('button', 'btn secondary', Store.isSubjectFav(s.subjectId) ? 'Убрать из избранного' : 'В избранное');
+    fav.style.marginBottom = '10px';
+    fav.onclick = () => { Store.toggleSubjectFav(s.subjectId); hap().medium(); toast(Store.isSubjectFav(s.subjectId) ? 'В избранном' : 'Убрано из избранного'); render(); };
+    root.appendChild(fav);
 
     const goalBtn = el('button', 'btn secondary', 'Поставить цель');
     goalBtn.style.marginBottom = '14px';
@@ -922,6 +998,7 @@
               allowedMarks: Array.from(gs.allowed).sort((a, b) => b - a),
             });
             closeSheet();
+            hap().medium();
             toast('Цель сохранена');
             render();
           };
@@ -1309,6 +1386,24 @@
     nav.querySelector('[data-act="export"]').onclick = () => go({ screen: 'export', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
     nav.querySelector('[data-act="class"]').onclick = openClassSheet;
 
+    root.appendChild(el('div', 'section', 'Интерфейс'));
+    const uiCard = el('div', 'card rows');
+    uiCard.innerHTML =
+      '<label class="row-item"><div class="ri-ico">' + icon('target', 19) + '</div>' +
+        '<div class="ri-body"><div class="ri-title">Тактильная отдача</div>' +
+        '<div class="ri-sub">Лёгкая на навигацию, двойная на ошибку</div></div>' +
+        '<input type="checkbox" id="hapOn" class="switch" ' + (Store.hapticsOn() ? 'checked' : '') + '></label>' +
+      row('marks', 'Предметы', 'Скрытие, избранное и порядок', '', 'subjects') +
+      row('bell', 'Напоминание о домашке', 'Вечером, если что-то не отмечено', Store.reminderTime(), 'reminder');
+    root.appendChild(uiCard);
+    $('hapOn').onchange = (e) => {
+      Store.setHaptics(e.target.checked);
+      if (e.target.checked) hap().medium();
+      toast(e.target.checked ? 'Тактильная отдача включена' : 'Выключена');
+    };
+    uiCard.querySelector('[data-act="subjects"]').onclick = () => { hap().light(); go({ screen: 'subjects', tab: 'settings', back: { screen: 'settings', tab: 'marks' } }); };
+    uiCard.querySelector('[data-act="reminder"]').onclick = openReminderSheet;
+
     root.appendChild(el('div', 'section', 'Данные'));
     const dataCard = el('div', 'card rows');
     dataCard.innerHTML = row('trash', 'Очистить кэш', 'Загрузить данные заново', '', 'clear') +
@@ -1350,7 +1445,7 @@
       '</div>';
     root.appendChild(themeCard);
     themeCard.querySelectorAll('[data-theme]').forEach((b) => {
-      b.onclick = () => { setTheme(b.dataset.theme); };
+      b.onclick = (e) => { setTheme(b.dataset.theme, e); };
     });
 
     root.appendChild(el('div', 'section', 'Фон приложения'));
@@ -1519,6 +1614,168 @@
       toast('Цели сохранены в файл');
     };
     setSubFor('export', 'оценки, дневник и расписание');
+  }
+
+  // ---------------- «Следующий урок» ----------------
+  async function fillNextLesson(box) {
+    const now = new Date();
+    const day = (now.getDay() + 6) % 7;
+    if (day > 5) return;
+    let data;
+    try { data = await loadSchedule(false); } catch (e) { return; }
+    const cls = Store.className();
+    if (!cls) return;
+    const key = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'][day];
+    const lessons = (((data.lessons || {})[cls] || {})[key] || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
+    if (!lessons.length) return;
+    const bells = ((day === 5 ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
+    const mins = (t) => { const p = String(t || '').split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+    const cur = now.getHours() * 60 + now.getMinutes();
+    let pick = null;
+    let state = '';
+    lessons.forEach((x) => {
+      const b = bells.find((y) => Number(y.n) === Number(x.n));
+      if (!b) return;
+      if (cur < mins(b.start) && !pick) { pick = { x, b, state: 'soon' }; }
+      else if (cur >= mins(b.start) && cur <= mins(b.end)) { pick = { x, b, state: 'now' }; }
+    });
+    if (!pick) return;
+    box.hidden = false;
+    const b = pick.b;
+    const left = pick.state === 'now' ? mins(b.end) - cur : mins(b.start) - cur;
+    const render2 = () => {
+      const t = new Date();
+      const c = t.getHours() * 60 + t.getMinutes();
+      const l = pick.state === 'now' ? mins(b.end) - c : mins(b.start) - c;
+      const hh = Math.floor(Math.max(0, l) / 60);
+      const mm = Math.max(0, l) % 60;
+      const text = pick.state === 'now' ? 'до конца урока' : 'до звонка';
+      box.innerHTML = '<div class="nl-top"><span class="nl-cap">' + (pick.state === 'now' ? 'Сейчас идёт' : 'Следующий урок') + '</span>' +
+        '<span class="nl-time">' + (hh ? hh + ' ч ' : '') + mm + ' мин</span></div>' +
+        '<div class="nl-subj">' + esc(pick.x.subject || '') + '</div>' +
+        '<div class="nl-meta">' + esc(pick.x.teacher || '') + (pick.x.room ? ' · каб. ' + esc(pick.x.room) : '') +
+          ' · ' + esc(b.start) + '–' + esc(b.end) + ' · ' + text + '</div>';
+    };
+    render2();
+    S.nextTimer = setInterval(render2, 1000);
+  }
+
+  // ---------------- динамика и прогноз ----------------
+  function dynamicsBlock(subjects) {
+    const card = el('div', 'card dynamics');
+    const weeks = [];
+    for (let i = 7; i >= 0; i--) {
+      const { monday, sunday } = Diary.weekRange(-i);
+      const from = monday.getTime();
+      const to = sunday.getTime() + 86399999;
+      const marks = [];
+      subjects.forEach((s) => s.marks.forEach((m) => {
+        const t = m.date ? new Date(m.date).getTime() : 0;
+        if (m.mark && !positiveMark(m.mark) && t >= from && t <= to) marks.push(m);
+      }));
+      const avg = Diary.weightedAverage(marks);
+      if (avg != null) weeks.push({ label: U.shortDate(monday), avg, n: marks.length });
+    }
+    card.innerHTML = '<div class="dyn-head"><div class="lbl">Динамика среднего</div>' +
+      '<div class="muted">' + (weeks.length ? 'последние ' + weeks.length + ' ' + U.plural(weeks.length, 'неделя', 'недели', 'недель') : 'нет данных') + '</div></div>';
+    if (weeks.length >= 2) {
+      const w = 300; const h = 84; const pad = 8;
+      const min = Math.min.apply(null, weeks.map((x) => x.avg));
+      const max = Math.max.apply(null, weeks.map((x) => x.avg));
+      const span = Math.max(0.5, max - min);
+      const pts = weeks.map((x, i) => {
+        const px = pad + (i * (w - pad * 2)) / (weeks.length - 1);
+        const py = h - pad - ((x.avg - min) / span) * (h - pad * 2);
+        return px.toFixed(1) + ',' + py.toFixed(1);
+      });
+      card.innerHTML += '<svg class="dyn" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+        '<polyline points="' + pts.join(' ') + '" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        pts.map((pt) => '<circle cx="' + pt.split(',')[0] + '" cy="' + pt.split(',')[1] + '" r="2.6" fill="var(--accent)"/>').join('') +
+        '</svg>' +
+        '<div class="dyn-foot"><span>' + esc(weeks[0].label) + '</span><b>' + fmt2(weeks[weeks.length - 1].avg) + '</b><span>' + esc(weeks[weeks.length - 1].label) + '</span></div>';
+    } else {
+      card.innerHTML += '<div class="muted" style="margin-top:8px">Нужно хотя бы две недели с оценками.</div>';
+    }
+    return card;
+  }
+
+  // ---------------- предметы: скрытие и избранное ----------------
+  function screenSubjects(root) {
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div>';
+    (async () => {
+      let subjects = [];
+      try { subjects = await loadSubjects(false); } catch (e) {}
+      load.innerHTML = '';
+      if (!subjects.length) { load.innerHTML = '<div class="card empty">Оценки не загрузились</div>'; return; }
+      const hint = el('div', 'muted');
+      hint.style.margin = '0 4px 10px';
+      hint.textContent = 'Скрытые предметы не показываются в «Оценках». Избранные — сверху.';
+      load.appendChild(hint);
+      const list = el('div', 'card rows');
+      subjects.slice().sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru')).forEach((s) => {
+        const hidden = Store.isSubjectHidden(s.subjectId);
+        const fav = Store.isSubjectFav(s.subjectId);
+        const r = el('div', 'row-item');
+        r.innerHTML = '<button class="star' + (fav ? ' on' : '') + '" data-fav="' + s.subjectId + '" aria-label="Избранное">' +
+          '<svg viewBox="0 0 24 24" width="18" height="18"><path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z"/></svg></button>' +
+          '<div class="ri-body"><div class="ri-title">' + esc(s.subjectName) + '</div>' +
+          '<div class="ri-sub">' + (hidden ? 'скрыт в оценках' : 'виден в оценках') + '</div></div>' +
+          '<label class="row-item" style="padding:0;background:none"><input type="checkbox" class="switch" data-vis="' + s.subjectId + '" ' + (hidden ? '' : 'checked') + '></label>';
+        list.appendChild(r);
+      });
+      load.appendChild(list);
+      list.querySelectorAll('[data-fav]').forEach((b) => {
+        b.onclick = () => { Store.toggleSubjectFav(b.dataset.fav); hap().light(); render(); };
+      });
+      list.querySelectorAll('[data-vis]').forEach((cb) => {
+        cb.onchange = () => { Store.toggleSubjectHidden(cb.dataset.vis); hap().light(); render(); };
+      });
+      setSubFor('subjects', subjects.length + ' ' + U.plural(subjects.length, 'предмет', 'предмета', 'предметов'));
+    })();
+  }
+
+  function openReminderSheet() {
+    openSheet(
+      '<h3>Напоминание о домашке</h3><div class="sub">Вечером, если домашка не отмечена</div>' +
+      '<div class="block"><div class="lbl">Время</div>' +
+      '<input class="field" type="time" id="remTime" value="' + esc(Store.reminderTime()) + '"></div>' +
+      '<button class="btn" id="remSave" style="margin-top:16px">Сохранить</button>',
+      () => {
+        $('remSave').onclick = () => {
+          Store.setReminderTime($('remTime').value || '19:00');
+          closeSheet();
+          toast('Напомню в ' + Store.reminderTime());
+        };
+      }
+    );
+  }
+
+  // ---------------- вечернее напоминание ----------------
+  let reminderTimer = null;
+  function startReminder() {
+    if (reminderTimer) return;
+    const check = async () => {
+      try {
+        if (!Store.notifOn() || !window.Notification || Notification.permission !== 'granted') return;
+        const [h, m] = String(Store.reminderTime() || '19:00').split(':').map(Number);
+        const now = new Date();
+        if (now.getHours() * 60 + now.getMinutes() < (h || 0) * 60 + (m || 0)) return;
+        const today = U.dateKey(now);
+        if (Store.get(Store.KEYS.lastReminder, '') === today) return;
+        const entries = (await loadWeek(0)).filter((e) => U.sameDay(e.date, now) && e.homework);
+        if (!entries.length) return;
+        const left = entries.filter((e) => !Store.isHwDone(e));
+        Store.set(Store.KEYS.lastReminder, today);
+        if (!left.length) return;
+        new Notification('Домашка на сегодня', {
+          body: 'Не отмечено: ' + left.length + ' из ' + entries.length + ' · ' + left.slice(0, 3).map((e) => e.subjectName).join(', '),
+        });
+      } catch (e) {}
+    };
+    reminderTimer = setInterval(check, 60000);
+    check();
   }
 
   // ---------------- вход и запуск ----------------
@@ -1724,6 +1981,9 @@
 
   async function boot() {
     applyTheme();
+    if (window.FX) window.FX.initPWA();
+    const m = /[?&]tab=(dairy|schedule|marks|goals|events)/.exec(location.search);
+    if (m) S.route = { screen: m[1], tab: m[1] };
     const hasCreds = !!(Store.login() && Store.password());
     // Сначала показываем последние сохранённые данные, сеть догружается в фоне.
     seedFromCache();
@@ -1750,6 +2010,7 @@
     runOutro(() => {
       if (hasCreds && Store.login()) showApp();
       else showLogin();
+      startReminder();
       Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
       Diary.getUchYear().then((y) => { if (y) Store.setUchYear(y); }).catch(() => {});
     });
