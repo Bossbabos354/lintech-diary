@@ -68,6 +68,9 @@
     };
     node.textContent = fmt(from || 0);
     requestAnimationFrame(step);
+    // В фоновой вкладке requestAnimationFrame замирает — значение всё равно
+    // должно дойти до итогового, а не остаться на нуле.
+    setTimeout(() => { if (node.textContent !== fmt(to)) node.textContent = fmt(to); }, dur + 120);
   }
 
   // ---------------- View Transitions ----------------
