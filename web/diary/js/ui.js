@@ -444,7 +444,6 @@
       subjects: screenSubjects,
     };
     (map[S.route.screen] || screenDairy)(root);
-    if (window.FX) window.FX.pullToRefresh(content, refreshCurrent);
   }
 
   // ---------------- шторки ----------------
@@ -1841,6 +1840,7 @@
     S.route = { screen: 'dairy', tab: 'dairy' };
     S.weekOffset = 0;
     render();
+    if (window.FX) window.FX.pullToRefresh($('content'), refreshCurrent);
     setTimeout(() => { loadSchedule(false).catch(() => {}); }, 800);
   }
 

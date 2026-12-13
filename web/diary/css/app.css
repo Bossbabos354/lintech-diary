@@ -73,6 +73,7 @@
 
 html, body {
   margin: 0;
+  overscroll-behavior-y: contain;
   min-height: 100%;
   background: var(--bg);
   color: var(--text);
@@ -468,9 +469,15 @@ a { color: var(--accent); }
 .confetti-layer i { position: absolute; border-radius: 2px; will-change: transform, opacity; }
 
 .ptr {
-  height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
+  position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; z-index: 70;
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+  background: var(--glass-strong); border: 1px solid var(--glass-border);
+  box-shadow: 0 10px 24px rgba(20, 24, 60, .18); backdrop-filter: blur(16px);
   color: var(--text-2); font-size: 12px; font-weight: 700;
+  transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
+  transition: transform .2s ease, opacity .2s ease;
 }
+.ptr.show { transform: translate(-50%, 0); opacity: 1; }
 .ptr .spin { width: 14px; height: 14px; }
 .ptr.ready { color: var(--accent); }
 
@@ -498,6 +505,7 @@ a { color: var(--accent); }
 .star.on { color: #ffb300; }
 .star.on svg { fill: #ffb300; stroke: #ffb300; }
 
+#offline[hidden] { display: none !important; }
 #offline {
   position: fixed; left: 12px; right: 12px; bottom: calc(88px + var(--safe-bottom));
   padding: 10px 16px; border-radius: 16px; background: var(--text); color: var(--bg);
