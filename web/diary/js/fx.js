@@ -97,41 +97,52 @@
   }
 
   // ---------------- pull-to-refresh ----------------
+  // Ничего не трансформируем: экран и нижняя навигация должны стоять на месте.
+  // Показываем только плавающую плашку у верхнего края.
   function pullToRefresh(el, onRefresh) {
-    if (!el) return;
-    let startY = null;
-    let pull = 0;
+    if (!el || el.dataset.ptrBound === '1') return;
+    el.dataset.ptrBound = '1';
     const ind = document.createElement('div');
     ind.className = 'ptr';
     ind.innerHTML = '<span class="spin"></span><span class="ptr-text">Потяни, чтобы обновить</span>';
-    el.appendChild(ind);
-    const target = () => (el.firstElementChild && el.firstElementChild.classList.contains('screen')) ? el.firstElementChild : el;
+    document.body.appendChild(ind);
+    let startY = null;
+    let pull = 0;
+    let busy = false;
+    const atTop = () => (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
     el.addEventListener('touchstart', (e) => {
-      if (el.scrollTop > 0) return;
+      if (busy || e.touches.length !== 1 || !atTop()) { startY = null; return; }
       startY = e.touches[0].clientY;
+      pull = 0;
     }, { passive: true });
     el.addEventListener('touchmove', (e) => {
       if (startY == null) return;
-      pull = Math.max(0, e.touches[0].clientY - startY);
-      const damp = Math.min(120, pull * 0.55);
-      target().style.transform = 'translateY(' + damp + 'px)';
-      ind.style.height = damp + 'px';
-      ind.classList.toggle('ready', damp >= 70);
-      ind.querySelector('.ptr-text').textContent = damp >= 70 ? 'Отпусти, чтобы обновить' : 'Потяни, чтобы обновить';
+      const dy = e.touches[0].clientY - startY;
+      if (dy <= 0) { ind.classList.remove('show', 'ready'); return; }
+      pull = dy;
+      const ready = dy >= 70;
+      ind.classList.add('show');
+      ind.classList.toggle('ready', ready);
+      ind.querySelector('.ptr-text').textContent = ready ? 'Отпусти, чтобы обновить' : 'Потяни, чтобы обновить';
     }, { passive: true });
-    el.addEventListener('touchend', () => {
+    const finish = (fire) => {
       if (startY == null) return;
-      const trigger = pull * 0.55 >= 70;
       startY = null;
+      const trigger = fire && pull >= 70;
       pull = 0;
-      target().style.transition = 'transform .3s cubic-bezier(.2,.9,.3,1)';
-      ind.style.transition = 'height .3s';
-      target().style.transform = '';
-      ind.style.height = '0px';
-      ind.classList.remove('ready');
-      setTimeout(() => { target().style.transition = ''; ind.style.transition = ''; }, 320);
-      if (trigger && onRefresh) { Haptics.medium(); onRefresh(); }
-    });
+      if (trigger && onRefresh) {
+        busy = true;
+        Haptics.medium();
+        ind.classList.add('show', 'ready');
+        ind.querySelector('.ptr-text').textContent = 'Обновляю…';
+        onRefresh();
+        setTimeout(() => { ind.classList.remove('show', 'ready'); busy = false; }, 1400);
+      } else {
+        ind.classList.remove('show', 'ready');
+      }
+    };
+    el.addEventListener('touchend', () => finish(true), { passive: true });
+    el.addEventListener('touchcancel', () => finish(false), { passive: true });
   }
 
   // ---------------- свайпы ----------------
@@ -195,7 +206,11 @@
   function offlineBanner() {
     const b = document.getElementById('offline');
     if (!b) return;
-    const paint = () => b.classList.toggle('show', !navigator.onLine);
+    const paint = () => {
+      const off = !navigator.onLine;
+      b.hidden = !off;
+      b.classList.toggle('show', off);
+    };
     window.addEventListener('online', paint);
     window.addEventListener('offline', paint);
     paint();

@@ -1,8 +1,9 @@
-/* ЛинТех 28 — офлайн-оболочка. Данные идут по сети, статика — из кэша. */
-const CACHE = 'lt28-shell-v7';
+/* ЛинТех 28 — офлайн-оболочка. Сеть в приоритете: обновления приходят сразу,
+   кэш остаётся только запасным вариантом без связи. */
+const CACHE = 'lt28-shell-v8';
 const SHELL = [
-  './', './index.html', './css/app.css?v=7', './js/store.js?v=4', './js/api.js?v=3',
-  './js/fx.js?v=1', './js/ui.js?v=7', './manifest.json',
+  './', './index.html', './css/app.css?v=8', './js/store.js?v=4', './js/api.js?v=3',
+  './js/fx.js?v=2', './js/ui.js?v=8', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
 
@@ -22,21 +23,11 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (/\/data\/.+\.json$/.test(url.pathname)) {
-    e.respondWith(
-      fetch(req).then((r) => {
-        const copy = r.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-        return r;
-      }).catch(() => caches.match(req))
-    );
-    return;
-  }
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((r) => {
+    fetch(req).then((r) => {
       const copy = r.clone();
       caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
       return r;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });
