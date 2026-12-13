@@ -1315,8 +1315,8 @@
     root.appendChild(el('div', 'section', 'Иконка'));
     const iconCard = el('div', 'card');
     iconCard.innerHTML = '<div class="row2">' +
-      '<button class="bg-choice' + (iconPref === 'new' ? ' on' : '') + '" data-icon="new"><span class="app-ico new">28</span>Новая</button>' +
-      '<button class="bg-choice' + (iconPref === 'old' ? ' on' : '') + '" data-icon="old"><span class="app-ico old">ЛТ</span>Старая</button>' +
+      '<button class="bg-choice' + (iconPref === 'new' ? ' on' : '') + '" data-icon="new"><img class="app-ico-img" src="img/logo.png" alt="">Новая</button>' +
+      '<button class="bg-choice' + (iconPref === 'old' ? ' on' : '') + '" data-icon="old"><img class="app-ico-img" src="img/logo-old.png" alt="">Старая</button>' +
       '</div><div class="muted" style="margin-top:10px">В браузере меняется значок на этом экране.</div>';
     root.appendChild(iconCard);
     iconCard.querySelectorAll('[data-icon]').forEach((b) => {
@@ -1474,7 +1474,7 @@
     $('app').hidden = true;
     $('login').hidden = false;
     $('login').innerHTML =
-      '<div class="logo">28</div>' +
+      '<div class="logo"><img src="img/logo.png" alt="ЛинТех 28"></div>' +
       '<h1>ЛинТех 28</h1>' +
       '<div class="sub">Электронный дневник школы №28</div>' +
       '<div class="card" style="padding:18px">' +

@@ -86,7 +86,7 @@ a { color: var(--accent); }
 
 /* ---------- фон ---------- */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(160deg, var(--bg), var(--bg-2)); }
-.bg.zhan { background: url(../bg_zhan.jpg) center/cover no-repeat; }
+.bg.zhan { background: url(../../bg_zhan.jpg) center/cover no-repeat; }
 .bg.zhan::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.42)); }
 .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .5; animation: float 18s ease-in-out infinite; }
 .blob.a { width: 48vw; height: 48vw; background: var(--blob-a); top: -12vw; left: -10vw; }
@@ -317,7 +317,8 @@ a { color: var(--accent); }
 
 /* ---------- вход ---------- */
 .login { max-width: 420px; margin: 0 auto; padding: 12vh 20px 40px; }
-.logo { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 22px; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #fff; background: linear-gradient(140deg, var(--accent), var(--accent-2)); box-shadow: 0 16px 36px rgba(90, 90, 242, .35); }
+.logo { width: 76px; height: 76px; margin: 0 auto 18px; border-radius: 22px; display: grid; place-items: center; overflow: hidden; background: linear-gradient(140deg, var(--accent), var(--accent-2)); box-shadow: 0 16px 36px rgba(90, 90, 242, .35); }
+.logo img { width: 100%; height: 100%; object-fit: cover; }
 .login h1 { margin: 0 0 4px; text-align: center; font-size: 26px; letter-spacing: -.6px; }
 .login .sub { margin-bottom: 22px; text-align: center; font-size: 13px; color: var(--text-2); }
 .form-error { min-height: 18px; margin-top: 10px; text-align: center; font-size: 13px; color: var(--danger); }
@@ -340,8 +341,8 @@ a { color: var(--accent); }
 .bg-choice.on { border-color: var(--accent); color: var(--text); background: rgba(90, 90, 242, .1); }
 .bg-prev { width: 100%; height: 54px; border-radius: 11px; }
 .bg-prev.grad { background: linear-gradient(150deg, #9b86ff, #6fd2ff 55%, #ffa8ce); }
-.bg-prev.photo { background: url(../bg_zhan.jpg) center/cover; }
-.app-ico { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-size: 15px; font-weight: 800; }
+.bg-prev.photo { background: url(../../bg_zhan.jpg) center/cover; }
+.app-ico-img { width: 46px; height: 46px; border-radius: 13px; object-fit: cover; box-shadow: 0 6px 16px rgba(20,24,60,.2); }
 .app-ico.new { background: linear-gradient(140deg, #5a5af2, #9d6bff); }
 .app-ico.old { background: linear-gradient(140deg, #2eb6a6, #2e7dbe); }
 
@@ -373,7 +374,7 @@ a { color: var(--accent); }
   content: ""; position: absolute; width: 150px; height: 150px; border-radius: 50%;
   background: radial-gradient(circle, rgba(90,90,242,.26), transparent 70%);
 }
-.splash-logo .logo { width: 92px; height: 92px; border-radius: 24px; font-size: 34px; }
+.splash-logo .logo-img { width: 92px; height: 92px; border-radius: 24px; object-fit: cover; position: relative; z-index: 1; box-shadow: 0 14px 34px rgba(30,34,70,.28); }
 .splash-title { margin-top: 14px; font-size: 30px; font-weight: 800; letter-spacing: -1px; }
 .splash-sub { margin-top: 2px; font-size: 12px; color: var(--text-2); }
 
@@ -429,7 +430,8 @@ a { color: var(--accent); }
   box-shadow: 0 16px 36px rgba(90, 90, 242, .35);
 }
 .ologo.front { background: linear-gradient(140deg, var(--accent), var(--accent-2)); color: #fff; }
-.ologo.back { background: #fff; color: #222; transform: rotateY(180deg); font-size: 38px; }
+.ologo.back { background: #fff; transform: rotateY(180deg); }
+.ologo img { width: 78%; height: 78%; object-fit: contain; }
 .outro-text { margin-top: 20px; font-size: 22px; font-weight: 800; letter-spacing: -.5px; animation: outroText .6s .25s ease both; }
 @keyframes outroText { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
