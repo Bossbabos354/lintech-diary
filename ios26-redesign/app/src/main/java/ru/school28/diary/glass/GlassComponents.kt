@@ -85,6 +85,7 @@ fun GlassSurface(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -98,7 +99,7 @@ fun GlassSurface(
             interactionSource = interaction,
             indication = null,
         ) {
-            Haptics.light(LocalContext.current)
+            Haptics.light(context)
             onClick()
         }
     } else {
@@ -201,6 +202,7 @@ fun GlassButton(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -277,7 +279,7 @@ fun GlassButton(
                 indication = null,
                 enabled = enabled && !loading,
             ) {
-                Haptics.medium(LocalContext.current)
+                Haptics.medium(context)
                 onClick()
             },
         contentAlignment = Alignment.Center,
@@ -340,6 +342,7 @@ fun GlassIconButton(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     GlassSurface(
         modifier = modifier.size(size),
         shape = CircleShape,
@@ -389,6 +392,7 @@ fun GlassChip(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val bg by animateColorAsState(
         targetValue = if (selected) colors.accent else colors.glassTop.copy(alpha = 0.5f),
         animationSpec = tween(260),
@@ -410,7 +414,7 @@ fun GlassChip(
                 GlassShape.pill,
             )
             .clickable {
-                Haptics.light(LocalContext.current)
+                Haptics.light(context)
                 onClick()
             }
             .padding(horizontal = if (compact) 12.dp else 15.dp),
@@ -441,6 +445,7 @@ fun GlassSegmented(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val selectedFloat by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
@@ -482,7 +487,7 @@ fun GlassSegmented(
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable {
-                                Haptics.light(LocalContext.current)
+                                Haptics.light(context)
                                 onSelect(index)
                             },
                         contentAlignment = Alignment.Center,
@@ -511,6 +516,7 @@ fun GlassSwitch(
 ) {
     val colors = Glass.colors
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val track by animateColorAsState(
         targetValue = if (checked) colors.accent else colors.textTertiary.copy(alpha = 0.32f),
         animationSpec = tween(240),
@@ -528,7 +534,7 @@ fun GlassSwitch(
             .clip(GlassShape.pill)
             .background(track)
             .clickable(enabled = enabled) {
-                Haptics.light(LocalContext.current)
+                Haptics.light(context)
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.CenterStart,
