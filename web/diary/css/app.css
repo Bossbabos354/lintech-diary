@@ -353,17 +353,85 @@ a { color: var(--accent); }
 .toast { position: fixed; left: 50%; bottom: calc(92px + var(--safe-bottom)); transform: translateX(-50%) translateY(10px); max-width: 88vw; padding: 11px 18px; border-radius: 999px; background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; text-align: center; opacity: 0; pointer-events: none; transition: all .24s ease; z-index: 80; }
 .toast.show { opacity: 1; transform: translateX(-50%); }
 
-/* заставка */
-.splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: linear-gradient(160deg, var(--bg), var(--bg-2)); transition: opacity .4s ease; }
-.splash.out { opacity: 0; pointer-events: none; }
-.splash .logo { animation: pop .7s cubic-bezier(.2,.8,.2,1); }
-.splash-line { min-height: 18px; margin-top: 10px; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
-.splash-line.in { animation: lineIn .2s ease; }
-@keyframes lineIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-.splash-bar { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); width: 120px; height: 3px; border-radius: 2px; background: rgba(120,126,160,.22); overflow: hidden; }
-.splash-bar i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); animation: load 1s cubic-bezier(.3,.8,.3,1) forwards; }
-@keyframes load { to { width: 100%; } }
-@keyframes pop { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+/* ---------- заставка (как в приложении) ---------- */
+.splash {
+  position: fixed; inset: 0; z-index: 100;
+  background: transparent;
+  display: flex; align-items: center; justify-content: center;
+  padding: 22px; overflow: hidden;
+}
+.splash[hidden] { display: none; }
+.splash-inner {
+  width: min(100%, 430px); height: 100%;
+  display: flex; flex-direction: column; align-items: center;
+  animation: splashIn .6s ease both;
+}
+@keyframes splashIn { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+
+.splash-logo { position: relative; margin-top: auto; display: grid; place-items: center; }
+.splash-logo::before {
+  content: ""; position: absolute; width: 150px; height: 150px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(90,90,242,.26), transparent 70%);
+}
+.splash-logo .logo { width: 92px; height: 92px; border-radius: 24px; font-size: 34px; }
+.splash-title { margin-top: 14px; font-size: 30px; font-weight: 800; letter-spacing: -1px; }
+.splash-sub { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+
+.splash-card {
+  width: 100%; margin-top: 26px; padding: 18px;
+  text-align: left;
+}
+.splash-head { display: flex; align-items: center; justify-content: space-between; }
+.splash-head span { font-size: 15px; font-weight: 800; }
+.splash-head b { font-size: 14px; font-weight: 800; color: var(--accent); }
+.splash-card .progress { margin: 10px 0 14px; height: 7px; }
+.splash-lines { display: flex; flex-direction: column; gap: 7px; min-height: 90px; }
+.sline { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text); }
+.sline.detail { font-size: 10px; font-weight: 400; color: var(--text-2); padding-left: 23px; }
+.sline .sicon { width: 15px; height: 15px; display: grid; place-items: center; flex: none; }
+.sline.ok .sicon { color: var(--success); }
+.sline.err .sicon { color: var(--danger); }
+.spin {
+  width: 11px; height: 11px; border-radius: 50%;
+  border: 1.5px solid rgba(90, 90, 242, .25); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+.splash-wait { margin-top: auto; padding-bottom: 16px; font-size: 10px; color: var(--text-3); }
+
+/* выход логотипа */
+.outro {
+  position: fixed; inset: 0; z-index: 110; display: grid; place-items: center;
+  background: transparent;
+  opacity: 0; transition: opacity .4s ease; overflow: hidden;
+}
+.outro.show { opacity: 1; }
+.outro[hidden] { display: none; }
+.outro-wave {
+  position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+  border-radius: 50%; border: 2px solid rgba(90, 90, 242, .55);
+  opacity: 0; transform: scale(0);
+}
+.outro.wave .outro-wave { animation: wave 1s cubic-bezier(.1,.6,.2,1) forwards; }
+@keyframes wave {
+  0% { opacity: .9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(46); }
+}
+.outro-center { position: relative; display: flex; flex-direction: column; align-items: center; }
+.outro-flip {
+  width: 116px; height: 116px; position: relative;
+  transform-style: preserve-3d; transition: transform .72s cubic-bezier(.4,0,.2,1);
+}
+.outro.flip .outro-flip { transform: rotateY(180deg); }
+.ologo {
+  position: absolute; inset: 0; border-radius: 28px;
+  display: grid; place-items: center; font-size: 32px; font-weight: 800;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  box-shadow: 0 16px 36px rgba(90, 90, 242, .35);
+}
+.ologo.front { background: linear-gradient(140deg, var(--accent), var(--accent-2)); color: #fff; }
+.ologo.back { background: #fff; color: #222; transform: rotateY(180deg); font-size: 38px; }
+.outro-text { margin-top: 20px; font-size: 22px; font-weight: 800; letter-spacing: -.5px; animation: outroText .6s .25s ease both; }
+@keyframes outroText { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
