@@ -26,6 +26,11 @@
     diaryCache: 'lt_diary_cache',
     scheduleCache: 'lt_schedule_cache_v3',
     comments: 'lt_mark_comments',
+    haptics: 'lt_haptics',
+    hiddenSubjects: 'lt_hidden_subjects',
+    favSubjects: 'lt_fav_subjects',
+    reminder: 'lt_reminder',
+    lastReminder: 'lt_last_reminder',
   };
 
   const Store = {
@@ -113,6 +118,34 @@
       if (text) all[key] = text; else delete all[key];
       Store.setJson(KEYS.comments, all);
     },
+
+    // ---- тактильная отдача и предметы ----
+    hapticsOn: () => Store.get(KEYS.haptics, '1') === '1',
+    setHaptics: (v) => Store.set(KEYS.haptics, v ? '1' : '0'),
+    hiddenSubjects: () => {
+      const a = Store.getJson(KEYS.hiddenSubjects, []);
+      return Array.isArray(a) ? a.map(String) : [];
+    },
+    isSubjectHidden: (id) => Store.hiddenSubjects().indexOf(String(id)) >= 0,
+    toggleSubjectHidden(id) {
+      const key = String(id);
+      const list = Store.hiddenSubjects().filter((x) => x !== key);
+      if (list.length === Store.hiddenSubjects().length) list.push(key);
+      Store.setJson(KEYS.hiddenSubjects, list);
+    },
+    favSubjects: () => {
+      const a = Store.getJson(KEYS.favSubjects, []);
+      return Array.isArray(a) ? a.map(String) : [];
+    },
+    isSubjectFav: (id) => Store.favSubjects().indexOf(String(id)) >= 0,
+    toggleSubjectFav(id) {
+      const key = String(id);
+      const list = Store.favSubjects().filter((x) => x !== key);
+      if (list.length === Store.favSubjects().length) list.push(key);
+      Store.setJson(KEYS.favSubjects, list);
+    },
+    reminderTime: () => Store.get(KEYS.reminder, '19:00'),
+    setReminderTime: (v) => Store.set(KEYS.reminder, v),
 
     // ---- уведомления ----
     notifOn: () => Store.get(KEYS.notifOn, '1') === '1',

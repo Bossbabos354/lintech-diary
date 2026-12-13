@@ -116,6 +116,7 @@ fun SettingsScreen(
     var password by remember { mutableStateOf(Prefs.getPassword(ctx) ?: "") }
     var legacyUi by remember { mutableStateOf(Prefs.isLegacyUi(ctx)) }
     var appLock by remember { mutableStateOf(Prefs.isAppLockEnabled(ctx)) }
+    var hapticsOn by remember { mutableStateOf(Prefs.isHapticsOn(ctx)) }
     var notifEnabled by remember { mutableStateOf(Prefs.isNotifEnabled(ctx)) }
     var notifInterval by remember { mutableStateOf(Prefs.getNotifIntervalMin(ctx)) }
     var quietEnabled by remember { mutableStateOf(Prefs.isQuietEnabled(ctx)) }
@@ -298,6 +299,26 @@ fun SettingsScreen(
                                 else "Блокировка выключена",
                                 Toast.LENGTH_SHORT,
                             ).show()
+                        },
+                        dividerAfter = true,
+                    )
+                    SwitchSettingRow(
+                        icon = Icons.Rounded.Vibration,
+                        title = "Тактильная отдача",
+                        subtitle = "Лёгкая на навигацию, средняя на действия, двойная на ошибку",
+                        checked = hapticsOn,
+                        onCheckedChange = { enabled ->
+                            hapticsOn = enabled
+                            Prefs.setHaptics(ctx, enabled)
+                            if (enabled) {
+                                val v = ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                                    v.vibrate(android.os.VibrationEffect.createOneShot(18, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    v.vibrate(18)
+                                }
+                            }
                         },
                         dividerAfter = false,
                     )

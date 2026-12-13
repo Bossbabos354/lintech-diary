@@ -37,6 +37,7 @@ object Prefs {
     const val KEY_HOMEWORK_DONE = "homework_done"
     const val KEY_CHECK_UPDATES = "check_updates"
     const val KEY_APP_LOCK = "app_lock"
+    const val KEY_HAPTICS = "haptics"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -53,6 +54,12 @@ object Prefs {
             .putString(KEY_PASSWORD, Credentials.encrypt(password))
             .putInt(KEY_STUDENT_ID, studentId)
             .apply()
+    }
+
+    fun isHapticsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_HAPTICS, true)
+
+    fun setHaptics(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTICS, enabled).apply()
     }
 
     fun saveUserId(context: Context, userId: Int) {
