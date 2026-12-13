@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#f1f2fa">
 <title>ЛинТех 28 — Электронный дневник</title>
-<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
 
@@ -17,12 +17,28 @@
 </div>
 
 <div class="splash" id="splash">
-  <div>
-    <div class="logo">28</div>
-    <div style="text-align:center;font-weight:800;font-size:15px">ЛинТех 28</div>
-    <div class="splash-line" id="splashLine"></div>
+  <div class="splash-inner">
+    <div class="splash-logo"><div class="logo">28</div></div>
+    <div class="splash-title">ЛинТех 28</div>
+    <div class="splash-sub">электронный дневник</div>
+    <div class="card splash-card">
+      <div class="splash-head"><span id="splashState">Загрузка</span><b id="splashPct">0%</b></div>
+      <div class="progress"><i id="splashBar" style="width:0%"></i></div>
+      <div class="splash-lines" id="splashLines"></div>
+    </div>
+    <div class="splash-wait">пожалуйста, подождите</div>
   </div>
-  <div class="splash-bar"><i></i></div>
+</div>
+
+<div class="outro" id="outro" hidden>
+  <div class="outro-wave" id="outroWave"></div>
+  <div class="outro-center">
+    <div class="outro-flip" id="outroFlip">
+      <div class="ologo front">28</div>
+      <div class="ologo back">ЛТ</div>
+    </div>
+    <div class="outro-text">Добро пожаловать</div>
+  </div>
 </div>
 
 <div id="login" class="login" hidden></div>
@@ -42,8 +58,8 @@
 <div class="toast" id="toast"></div>
 
 <script>window.LINTECH_PROXY = 'https://functions.yandexcloud.net/d4eojimh0r45jrrtadm0';</script>
-<script src="js/store.js?v=1"></script>
-<script src="js/api.js?v=1"></script>
-<script src="js/ui.js?v=1"></script>
+<script src="js/store.js?v=2"></script>
+<script src="js/api.js?v=2"></script>
+<script src="js/ui.js?v=2"></script>
 </body>
 </html>

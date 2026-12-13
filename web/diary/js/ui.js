@@ -40,6 +40,7 @@
     logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/>',
     flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 3 2 3H5"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
   };
   function icon(name, size) {
     const s = size || 20;
@@ -1534,37 +1535,147 @@
     setTimeout(() => { loadSchedule(false).catch(() => {}); }, 800);
   }
 
-  async function boot() {
-    applyTheme();
-    const started = Date.now();
-    const splash = $('splash');
-    const hide = () => {
-      const left = Math.max(0, 1000 - (Date.now() - started));
-      setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 420); }, left);
-    };
-    const line = $('splashLine');
-    if (line) {
-      const lines = ['Дневник', 'Оценки', 'Расписание', 'Цели', 'События'];
-      let i = 0;
-      setInterval(() => {
-        if (!$('splashLine')) return;
-        line.textContent = lines[i++ % lines.length];
-        line.classList.remove('in');
-        void line.offsetWidth;
-        line.classList.add('in');
-      }, 240);
-    }
 
+  // ---------------- заставка ----------------
+  const Splash = { lines: [], progress: 0 };
+
+  function splashRender() {
+    const pct = Math.round(Math.max(0, Math.min(1, Splash.progress)) * 100);
+    const pctEl = $('splashPct');
+    if (pctEl) pctEl.textContent = pct + '%';
+    const bar = $('splashBar');
+    if (bar) bar.style.width = pct + '%';
+    const stateEl = $('splashState');
+    if (stateEl) {
+      const busy = Splash.lines.some((l) => l.state === 'run');
+      stateEl.textContent = Splash.progress >= 1 && !busy ? 'Готово' : 'Загрузка';
+    }
+    const box = $('splashLines');
+    if (!box) return;
+    box.innerHTML = Splash.lines.slice(-6).map((l) => {
+      let ico = '<span class="spin"></span>';
+      if (l.state === 'ok') ico = icon('check', 13);
+      if (l.state === 'err') ico = icon('close', 13);
+      return '<div class="sline ' + l.state + (l.detail ? ' detail' : '') + '">' +
+        '<span class="sicon">' + ico + '</span><span>' + esc(l.text) + '</span></div>';
+    }).join('');
+  }
+  function splashLine(text) {
+    Splash.lines.push({ text, state: 'run', detail: false });
+    const i = Splash.lines.length - 1;
+    splashRender();
+    return i;
+  }
+  function splashDetail(text) {
+    Splash.lines.push({ text, state: 'ok', detail: true });
+    splashRender();
+  }
+  function splashSet(i, state) {
+    if (Splash.lines[i]) Splash.lines[i].state = state;
+    splashRender();
+  }
+  function splashProgress(v) {
+    Splash.progress = Math.max(Splash.progress, v);
+    splashRender();
+  }
+
+  async function splashConnect() {
     const login = Store.login();
     const pass = Store.password();
-    if (!login || !pass) { hide(); showLogin(); return; }
+    if (!login || !pass) {
+      const i = splashLine('вход в аккаунт');
+      splashSet(i, 'ok');
+      splashProgress(1);
+      return false;
+    }
+    const iC = splashLine('подключение к серверу');
+    try {
+      await Diary.restoreSession(login, pass);
+      if (!Store.uchYear()) Store.setUchYear(U.schoolYearNow());
+      await ensureClass();
+      splashSet(iC, 'ok');
+      splashDetail('сессия восстановлена');
+      splashProgress(0.3);
+    } catch (e) {
+      splashSet(iC, 'err');
+      return true;
+    }
+    const cid = Store.classId();
+    if (cid === -1) { splashProgress(1); return true; }
 
-    await Diary.restoreSession(login, pass);
-    if (!Store.uchYear()) Store.setUchYear(U.schoolYearNow());
-    showApp();
-    hide();
-    Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
-    Diary.getUchYear().then((y) => Store.setUchYear(y)).catch(() => {});
+    const iM = splashLine('загрузка оценок');
+    const iD = splashLine('загрузка домашних заданий');
+    await Promise.all([
+      (async () => {
+        try {
+          const subjects = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
+          S.subjects = subjects;
+          S.subjectsAt = Date.now();
+          Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: subjects });
+          splashSet(iM, 'ok');
+          const period = subjects.flatMap((x) => Diary.currentPeriodLessons(x));
+          const avg = Diary.weightedAverage(period);
+          splashDetail('предметов: ' + subjects.length + ' · оценок: ' + period.length);
+          splashDetail('средний балл: ' + (avg == null ? '—' : avg.toFixed(2).replace('.', ',')));
+          splashProgress(0.65);
+          try { recordNewMarks(subjects); } catch (e) {}
+        } catch (e) { splashSet(iM, 'err'); }
+      })(),
+      (async () => {
+        try {
+          const { monday, sunday } = Diary.weekRange(0);
+          const lessons = await Diary.getDairy(cid, Store.studentId(), monday, sunday);
+          S.diary.set(U.dateKey(monday), lessons);
+          splashSet(iD, 'ok');
+          const withHw = lessons.filter((x) => x.homework).length;
+          const withMark = lessons.filter((x) => x.mark).length;
+          const days = new Set(lessons.map((x) => U.dateKey(x.date))).size;
+          splashDetail('уроков: ' + lessons.length + ' · дней: ' + days);
+          splashDetail('с домашним заданием: ' + withHw + ' · с оценкой: ' + withMark);
+          splashProgress(0.9);
+        } catch (e) { splashSet(iD, 'err'); }
+      })(),
+    ]);
+    const iG = splashLine('готово');
+    splashSet(iG, 'ok');
+    splashProgress(1);
+    return true;
+  }
+
+  function runOutro(done) {
+    const sp = $('splash');
+    const ov = $('outro');
+    ov.hidden = false;
+    requestAnimationFrame(() => ov.classList.add('show'));
+    setTimeout(() => { if (sp) sp.hidden = true; }, 80);
+    setTimeout(() => ov.classList.add('flip'), 260);
+    setTimeout(() => ov.classList.add('wave'), 620);
+    setTimeout(() => { ov.classList.add('gone'); done(); }, 1750);
+    setTimeout(() => { ov.hidden = true; ov.classList.remove('show', 'flip', 'wave', 'gone'); }, 2200);
+  }
+
+  async function boot() {
+    applyTheme();
+    const hasCreds = !!(Store.login() && Store.password());
+    splashRender();
+
+    let timedOut = false;
+    const timeout = new Promise((resolve) => setTimeout(() => { timedOut = true; resolve(); }, 25000));
+    await Promise.race([splashConnect(), timeout]);
+    if (timedOut) {
+      const last = Splash.lines.length - 1;
+      if (last >= 0 && Splash.lines[last].state === 'run') splashSet(last, 'err');
+      const i = splashLine('сервер не ответил, продолжаю');
+      splashSet(i, 'err');
+      splashProgress(1);
+    }
+    await new Promise((r) => setTimeout(r, 350));
+    runOutro(() => {
+      if (hasCreds && Store.login()) showApp();
+      else showLogin();
+      Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
+      Diary.getUchYear().then((y) => { if (y) Store.setUchYear(y); }).catch(() => {});
+    });
   }
 
   // отладка и тесты
