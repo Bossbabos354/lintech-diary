@@ -1,0 +1,1574 @@
+/* ЛинТех 28 — веб-дневник. Переписан с нуля по интерфейсу Android-приложения:
+   те же экраны, стеклянные карточки, шторки, анимации и логика. */
+(() => {
+  'use strict';
+
+  // ---------------- DOM ----------------
+  const $ = (id) => document.getElementById(id);
+  function el(tag, cls, html) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (html != null) node.innerHTML = html;
+    return node;
+  }
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt2 = (v) => (v == null ? '—' : v.toFixed(2).replace('.', ','));
+  const isNum = (v) => v != null && !isNaN(v);
+
+  // ---------------- иконки ----------------
+  const ICONS = {
+    dairy: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5A2.5 2.5 0 0 0 20 18.5z"/>',
+    schedule: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+    marks: '<path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z"/>',
+    goals: '<path d="M5 21V4"/><path d="M5 4h11l-2 3 2 3H5"/>',
+    events: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8.5 15h7"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2.5a7 7 0 0 0-1.7 1l-2.3-1-2 3.4L6 10.5a7 7 0 0 0 0 2L4 14l2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5a7 7 0 0 0 .1-1z"/>',
+    back: '<path d="m15 5-7 7 7 7"/>',
+    left: '<path d="m14 6-6 6 6 6"/>',
+    right: '<path d="m10 6 6 6-6 6"/>',
+    bell: '<path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+    homework: '<path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5"/>',
+    download: '<path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>',
+    palette: '<path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h4a4 4 0 0 0 0-8z"/><circle cx="7.5" cy="10.5" r=".8"/><circle cx="10" cy="7" r=".8"/><circle cx="14.5" cy="7" r=".8"/>',
+    users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6"/><path d="M17.5 20a5 5 0 0 0-2-4"/>',
+    trash: '<path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".9"/>',
+    logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h9"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 3 2 3H5"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>',
+  };
+  function icon(name, size) {
+    const s = size || 20;
+    return '<svg class="icon" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+  }
+
+  // ---------------- цвета предметов ----------------
+  const SUBJ_COLORS = ['#7c4dff', '#ff4081', '#00bfa6', '#ff9800', '#42a5f5',
+    '#ab47bc', '#26a69a', '#ef5350', '#5c6bc0', '#8d6e63', '#66bb6a', '#ec407a'];
+  const subjColor = (id) => SUBJ_COLORS[((Number(id) % SUBJ_COLORS.length) + SUBJ_COLORS.length) % SUBJ_COLORS.length];
+  const markClass = (m) => {
+    const n = parseInt(m, 10);
+    return isNaN(n) ? 'm4' : n >= 5 ? 'm5' : n >= 4 ? 'm4' : n >= 3 ? 'm3' : 'm2';
+  };
+  const markColor = (m) => {
+    const n = parseInt(m, 10);
+    return isNaN(n) ? 'var(--text-3)' : n >= 5 ? 'var(--success)' : n >= 4 ? 'var(--accent)' : n >= 3 ? 'var(--warning)' : 'var(--danger)';
+  };
+  const gradeColor = (avg) => avg == null ? 'var(--text-3)' : avg >= 4.5 ? 'var(--success)' : avg >= 3.5 ? 'var(--warning)' : 'var(--danger)';
+  function initials(name) {
+    return String(name || '').trim().slice(0, 2);
+  }
+  function lessonLabel(n) {
+    const v = Number(n);
+    return v >= 1 && v <= 12 ? v + ' урок' : '';
+  }
+
+  // ---------------- тема ----------------
+  function applyTheme() {
+    let t = Store.themeRaw();
+    if (t === 'system') {
+      t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    document.documentElement.dataset.theme = t;
+    const bg = $('bg');
+    const bgPref = Store.background();
+    const photo = bgPref === 'photo' || (bgPref === 'auto' && t === 'zhan');
+    if (bg) bg.classList.toggle('zhan', photo);
+  }
+  if (window.matchMedia) {
+    try {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (Store.themeRaw() === 'system') applyTheme();
+      });
+    } catch (e) {}
+  }
+  function setTheme(t) {
+    Store.setTheme(t);
+    applyTheme();
+    render();
+    toast('Тема: ' + ({ system: 'системная', light: 'светлая', dark: 'тёмная', zhan: 'книжная' }[t] || t));
+  }
+
+  // ---------------- состояние ----------------
+  const TABS = ['dairy', 'schedule', 'marks', 'goals', 'events'];
+  const S = {
+    route: { screen: 'dairy', tab: 'dairy' },
+    weekOffset: 0,
+    schedDay: null,
+    subjects: null,
+    subjectsAt: 0,
+    schedule: null,
+    scheduleAt: 0,
+    bells: null,
+    classes: [],
+    diary: new Map(),
+    user: null,
+    search: null,
+    highlight: null,
+  };
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // ---------------- данные ----------------
+  async function ensureClass() {
+    const key = Store.studentId() + '|' + Store.uchYear();
+    let cid = Store.classId();
+    if (cid !== -1 && Store.get('diary_class_key', '') === key) return cid;
+    cid = await Diary.getStudentClass(Store.studentId(), Store.uchYear());
+    Store.setClassId(cid);
+    Store.set('diary_class_key', key);
+    return cid;
+  }
+
+  function reviveSubjects(list) {
+    return (list || []).map((s) => ({
+      ...s,
+      marks: (s.marks || []).map((m) => ({ ...m, date: m.date ? new Date(m.date) : null })),
+    }));
+  }
+
+  async function loadSubjects(force) {
+    if (!S.subjects) {
+      const cached = Store.getJson(Store.KEYS.marksCache, null);
+      if (cached && Array.isArray(cached.data)) {
+        S.subjects = reviveSubjects(cached.data);
+        S.subjectsAt = cached.at || 0;
+      }
+    }
+    const fresh = Date.now() - S.subjectsAt < 10 * 60 * 1000;
+    if (S.subjects && fresh && !force) return S.subjects;
+    const cid = await ensureClass();
+    const had = S.subjects;
+    S.subjects = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
+    S.subjectsAt = Date.now();
+    Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: S.subjects });
+    try { recordNewMarks(S.subjects); } catch (e) {}
+    if (had && !force && (S.route.screen === 'marks' || S.route.screen === 'subject')) render();
+    return S.subjects;
+  }
+
+  async function loadWeek(offset, force) {
+    const { monday, sunday } = Diary.weekRange(offset);
+    const key = U.dateKey(monday);
+    if (S.diary.has(key) && !force) return S.diary.get(key);
+    const cid = await ensureClass();
+    const entries = await Diary.getDairy(cid, Store.studentId(), monday, sunday);
+    S.diary.set(key, entries);
+    return entries;
+  }
+
+  async function fetchDairyByWeeks(from, to) {
+    const weeks = [];
+    let cur = U.mondayOf(from);
+    const end = new Date(to);
+    while (cur <= end && weeks.length < 60) {
+      weeks.push(new Date(cur));
+      const next = new Date(cur);
+      next.setDate(next.getDate() + 7);
+      cur = next;
+    }
+    const cid = await ensureClass();
+    const sid = Store.studentId();
+    const out = [];
+    for (let i = 0; i < weeks.length; i += 6) {
+      const part = await Promise.all(weeks.slice(i, i + 6).map(async (mon) => {
+        const key = U.dateKey(mon);
+        if (S.diary.has(key)) return S.diary.get(key);
+        const sun = new Date(mon);
+        sun.setDate(mon.getDate() + 6);
+        sun.setHours(23, 59, 59, 999);
+        let entries = [];
+        try { entries = await Diary.getDairy(cid, sid, mon, sun); } catch (e) { entries = []; }
+        S.diary.set(key, entries);
+        return entries;
+      }));
+      part.forEach((arr) => out.push(...arr));
+    }
+    const a = new Date(from); a.setHours(0, 0, 0, 0);
+    const b = new Date(to); b.setHours(23, 59, 59, 999);
+    return out.filter((e) => e.date >= a && e.date <= b);
+  }
+
+  async function loadSchedule(force) {
+    if (!S.schedule) {
+      const cached = Store.getJson(Store.KEYS.scheduleCache, null);
+      if (cached && cached.data) {
+        S.schedule = cached.data;
+        S.scheduleAt = cached.at || 0;
+      }
+    }
+    const fresh = Date.now() - S.scheduleAt < 5 * 60 * 1000;
+    if (S.schedule && fresh && !force) return S.schedule;
+    for (const url of ['../data/schedule.json', 'data/schedule.json']) {
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) continue;
+        const data = await r.json();
+        if (!data || !data.lessons) continue;
+        S.schedule = data;
+        S.scheduleAt = Date.now();
+        S.classes = Array.isArray(data.classes) ? data.classes : [];
+        S.bells = data.bells || { weekday: [], saturday: [] };
+        Store.setJson(Store.KEYS.scheduleCache, { at: S.scheduleAt, data });
+        return S.schedule;
+      } catch (e) {}
+    }
+    if (S.schedule) return S.schedule;
+    throw new Error('Не удалось скачать расписание');
+  }
+
+  async function loadEvents() {
+    for (const url of ['../data/events.json', 'data/events.json']) {
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) continue;
+        const j = await r.json();
+        const list = Array.isArray(j) ? j : (j.events || []);
+        return list.slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      } catch (e) {}
+    }
+    return [];
+  }
+
+  function recordNewMarks(subjects) {
+    if (!Store.notifOn()) return;
+    const seenRaw = Store.get(Store.KEYS.seenMarks, '');
+    const now = [];
+    subjects.forEach((s) => s.marks.forEach((m) => { if (m.mark) now.push(s.subjectId + '|' + m.lessonId); }));
+    if (!seenRaw) { Store.set(Store.KEYS.seenMarks, JSON.stringify(now.slice(-2000))); return; }
+    let seen = [];
+    try { seen = JSON.parse(seenRaw) || []; } catch (e) {}
+    const set = new Set(seen);
+    const added = [];
+    subjects.forEach((s) => s.marks.forEach((m) => {
+      if (!m.mark) return;
+      const key = s.subjectId + '|' + m.lessonId;
+      if (set.has(key)) return;
+      added.push({ id: key + '_' + Date.now(), title: s.subjectName, text: 'Оценка ' + m.mark + (m.theme ? ' · ' + m.theme : ''), at: Date.now(), read: false, subjectId: s.subjectId });
+    }));
+    if (added.length) {
+      Store.saveNotifs(added.concat(Store.notifs()));
+      if (window.Notification && Notification.permission === 'granted') {
+        try {
+          const n = new Notification('ЛинТех 28', { body: added.map((x) => x.title + ': ' + x.text).join('\n') });
+          setTimeout(() => n.close(), 6000);
+        } catch (e) {}
+      }
+    }
+    Store.set(Store.KEYS.seenMarks, JSON.stringify(now.slice(-2000)));
+  }
+
+  // ---------------- навигация ----------------
+  function go(route) {
+    S.route = route;
+    window.scrollTo({ top: 0 });
+    render();
+  }
+  function back() {
+    if (S.route.back) return go(S.route.back);
+    go({ screen: S.route.tab || 'dairy', tab: S.route.tab || 'dairy' });
+  }
+
+  function headerTitle() {
+    const r = S.route;
+    const map = {
+      dairy: ['Дневник', 'учебная неделя'],
+      schedule: ['Расписание', 'класс · уроки · звонки'],
+      marks: ['Оценки', ''],
+      goals: ['Цели', 'личные цели по предметам'],
+      events: ['События', 'афиша школы'],
+      settings: ['Настройки', 'аккаунт и оформление'],
+      appearance: ['Оформление', 'тема, фон и иконка'],
+      notifications: ['Уведомления', 'оценки и напоминания'],
+      export: ['Экспорт', 'оценки, дневник и расписание'],
+      search: ['Поиск', 'предмет, тема, д/з или день недели'],
+      subject: [r.title || 'Предмет', 'средний балл и все оценки'],
+      week: ['Итоги недели', 'с понедельника по воскресенье'],
+      day: [r.title || 'Итоги дня', ''],
+      critical: ['Критические предметы', 'низкий балл или много двоек'],
+    };
+    return map[r.screen] || ['ЛинТех 28', ''];
+  }
+
+  function renderHeader() {
+    const h = $('appbar');
+    const r = S.route;
+    const isTab = TABS.indexOf(r.screen) >= 0;
+    const [title, sub] = headerTitle();
+    const actions = [];
+    if (!isTab) actions.push('<button class="iconbtn" data-act="back" aria-label="Назад">' + icon('back') + '</button>');
+    if (isTab) {
+      actions.push('<button class="iconbtn" data-act="refresh" aria-label="Обновить">' + icon('refresh') + '</button>');
+      const unread = Store.unreadNotifs();
+      actions.push('<button class="iconbtn icon-btn" data-act="notifs" aria-label="Уведомления">' + icon('bell') +
+        (unread ? '<i class="dotbadge">' + unread + '</i>' : '') + '</button>');
+      actions.push('<button class="iconbtn" data-act="search" aria-label="Поиск">' + icon('search') + '</button>');
+    }
+    actions.push('<button class="iconbtn" data-act="settings" aria-label="Настройки">' + icon('settings') + '</button>');
+    h.innerHTML =
+      '<div class="titles"><h1>' + esc(title) + '</h1><div class="sub" id="appbar-sub">' + esc(sub) + '</div></div>' +
+      '<div class="actions">' + actions.join('') + '</div>';
+    h.querySelectorAll('[data-act]').forEach((b) => {
+      b.onclick = () => {
+        const a = b.dataset.act;
+        if (a === 'back') back();
+        if (a === 'settings') go({ screen: 'settings', tab: r.tab || 'dairy' });
+        if (a === 'search') openSearch();
+        if (a === 'notifs') go({ screen: 'notifications', tab: r.tab || 'dairy', back: { screen: r.screen, tab: r.tab } });
+        if (a === 'refresh') refreshCurrent();
+      };
+    });
+  }
+  function setSub(text) {
+    const node = $('appbar-sub');
+    if (node) node.textContent = text;
+  }
+  function setSubFor(screen, text) {
+    if (S.route.screen === screen) setSub(text);
+  }
+
+  function refreshCurrent() {
+    const sc = S.route.screen;
+    if (sc === 'dairy') S.diary.clear();
+    if (sc === 'marks' || sc === 'subject' || sc === 'goals' || sc === 'critical') {
+      S.subjects = null; S.subjectsAt = 0; Store.del(Store.KEYS.marksCache);
+    }
+    if (sc === 'schedule') { S.schedule = null; S.scheduleAt = 0; Store.del(Store.KEYS.scheduleCache); }
+    render();
+    toast('Обновляю…');
+  }
+
+  function renderTabbar() {
+    const bar = $('tabbar');
+    const visible = TABS.indexOf(S.route.screen) >= 0;
+    bar.hidden = !visible;
+    if (!visible) return;
+    const names = { dairy: 'Дневник', schedule: 'Расписание', marks: 'Оценки', goals: 'Цели', events: 'События' };
+    const active = S.route.tab || S.route.screen;
+    bar.innerHTML = TABS.map((t) =>
+      '<button class="tab' + (t === active ? ' on' : '') + '" data-tab="' + t + '">' +
+        '<span class="ico">' + icon(t, 21) + '</span><span>' + names[t] + '</span></button>').join('');
+    bar.querySelectorAll('[data-tab]').forEach((b) => {
+      b.onclick = () => go({ screen: b.dataset.tab, tab: b.dataset.tab });
+    });
+  }
+
+  function render() {
+    renderHeader();
+    renderTabbar();
+    const content = $('content');
+    content.innerHTML = '';
+    const root = el('div', 'screen');
+    content.appendChild(root);
+    const map = {
+      dairy: screenDairy, schedule: screenSchedule, marks: screenMarks,
+      goals: screenGoals, events: screenEvents, settings: screenSettings,
+      appearance: screenAppearance, notifications: screenNotifications,
+      export: screenExport, search: screenSearch, subject: screenSubject,
+      week: screenWeek, day: screenDay, critical: screenCritical,
+    };
+    (map[S.route.screen] || screenDairy)(root);
+  }
+
+  // ---------------- шторки ----------------
+  let sheetTimer = null;
+  function openSheet(html, mount) {
+    const ov = $('overlay');
+    const sheet = $('sheet');
+    clearTimeout(sheetTimer);
+    sheet.innerHTML = '<div class="grab"></div>' + html;
+    ov.hidden = false;
+    requestAnimationFrame(() => ov.classList.add('show'));
+    ov.onclick = (e) => { if (e.target === ov) closeSheet(); };
+    if (mount) mount(sheet);
+  }
+  function closeSheet() {
+    const ov = $('overlay');
+    ov.classList.remove('show');
+    sheetTimer = setTimeout(() => { ov.hidden = true; $('sheet').innerHTML = ''; }, 280);
+    ov.onclick = null;
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+
+  // ---------------- дневник ----------------
+  function screenDairy(root) {
+    const offset = S.weekOffset || 0;
+    const { monday, sunday } = Diary.weekRange(offset);
+    const bar = el('div', 'weekbar');
+    bar.innerHTML =
+      '<button class="iconbtn" data-w="-1" aria-label="Прошлая неделя">' + icon('left', 18) + '</button>' +
+      '<div class="label">' + U.shortDate(monday) + ' — ' + U.shortDate(sunday) + '</div>' +
+      (offset !== 0 ? '<button class="pill" data-w="0">Сегодня</button>' : '') +
+      '<button class="iconbtn" data-w="1" aria-label="Следующая неделя">' + icon('right', 18) + '</button>';
+    root.appendChild(bar);
+    bar.querySelectorAll('[data-w]').forEach((b) => {
+      b.onclick = () => {
+        S.weekOffset = b.dataset.w === '0' ? 0 : offset + Number(b.dataset.w);
+        render();
+      };
+    });
+
+    const list = el('div', 'stagger');
+    root.appendChild(list);
+    list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+
+    (async () => {
+      try {
+        const entries = await loadWeek(offset);
+        const byDay = new Map();
+        for (let i = 0; i < 6; i++) {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          byDay.set(U.dateKey(d), { date: d, items: [] });
+        }
+        entries.forEach((e) => {
+          const k = U.dateKey(e.date);
+          if (byDay.has(k)) byDay.get(k).items.push(e);
+        });
+
+        list.innerHTML = '';
+        let any = false;
+        for (const { date, items } of byDay.values()) {
+          if (!items.length) continue;
+          any = true;
+          items.sort((a, b) => a.lessonNumber - b.lessonNumber);
+          const hw = items.filter((i) => i.homework);
+          const done = hw.filter(Store.isHwDone).length;
+          const title = el('div', 'daytitle');
+          title.innerHTML = '<b>' + esc(U.DAYS_TITLE[date.getDay()]) + ', ' + date.getDate() + ' ' + U.MONTHS[date.getMonth()] + '</b>' +
+            (hw.length ? '<span>домашки: ' + done + ' из ' + hw.length + '</span>' : '');
+          const btn = el('button', 'pill', 'Итоги');
+          btn.onclick = () => go({ screen: 'day', date: date.getTime(), tab: 'dairy', back: { screen: 'dairy', tab: 'dairy' } });
+          title.appendChild(btn);
+          list.appendChild(title);
+
+          const card = el('div', 'card');
+          card.style.padding = '0';
+          items.forEach((it) => card.appendChild(lessonRow(it)));
+          list.appendChild(card);
+        }
+        if (!any) list.innerHTML = '<div class="empty">На этой неделе уроков нет</div>';
+        setSubFor('dairy', 'неделя ' + U.shortDate(monday) + ' — ' + U.shortDate(sunday));
+      } catch (e) {
+        list.innerHTML = '<div class="card empty">Не удалось загрузить неделю<br><span class="muted">' + esc(e.message) + '</span></div>';
+      }
+    })();
+  }
+
+  function lessonRow(it) {
+    const done = Store.isHwDone(it);
+    const row = el('div', 'lesson');
+    if (S.highlight && S.highlight.lessonNumber === it.lessonNumber && U.sameDay(S.highlight.date, it.date)) {
+      row.classList.add('hl');
+    }
+    const label = lessonLabel(it.lessonNumber);
+    row.innerHTML =
+      '<div class="avatar" style="background:' + subjColor(it.subjectId) + '">' + esc(initials(it.subjectName)) + '</div>' +
+      '<div class="lbody"><div class="lsubj">' + esc(it.subjectName) +
+        (label ? '<span class="ln">' + label + '</span>' : '') + '</div>' +
+        (it.theme ? '<div class="ltheme">' + esc(it.theme) + '</div>' : '') +
+        (it.homework ? '<div class="lhw">' + icon('homework', 11) + '<span>' + esc(it.homework) + '</span></div>' : '') +
+        (it.teacherFio ? '<div class="lteacher">' + esc(it.teacherFio) + '</div>' : '') +
+      '</div>' +
+      (it.mark ? '<div class="mark ' + markClass(it.mark) + '">' + esc(it.mark) + '</div>' : '') +
+      (it.homework ? '<button class="hwcheck' + (done ? ' on' : '') + '" aria-label="Домашка">' + icon('check', 18) + '</button>' : '');
+    row.onclick = () => openLessonSheet(it);
+    const check = row.querySelector('.hwcheck');
+    if (check) {
+      check.onclick = (e) => {
+        e.stopPropagation();
+        Store.toggleHw(it);
+        render();
+      };
+    }
+    return row;
+  }
+
+  function openLessonSheet(e) {
+    const done = Store.isHwDone(e);
+    const label = lessonLabel(e.lessonNumber);
+    const extra = Store.commentFor(e.subjectId, e.lessonId);
+    openSheet(
+      '<h3>' + esc(e.subjectName) + '</h3>' +
+      '<div class="sub">' + esc(U.fullDate(e.date)) + (label ? ' · ' + label : '') + '</div>' +
+      '<div class="block"><div class="lbl">Тема урока</div><div class="txt">' + esc(e.theme || 'Тема не указана') + '</div></div>' +
+      (e.mark ? '<div class="block"><div class="lbl">Оценка за урок</div><div class="txt"><span class="mark ' + markClass(e.mark) + '" style="display:inline-grid">' + esc(e.mark) + '</span></div></div>' : '') +
+      (e.markComment ? '<div class="block"><div class="lbl">За что оценка</div><div class="txt">' + esc(e.markComment) + '</div></div>' :
+        (extra ? '<div class="block"><div class="lbl">За что оценка</div><div class="txt">' + esc(extra) + '</div></div>' : '')) +
+      '<div class="block"><div class="lbl">Домашнее задание</div><div class="txt">' + esc(e.homework || 'Задано не было') + '</div>' +
+        (e.homework ? '<label class="row-item" style="margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(120,126,160,.12)">' +
+          '<input type="checkbox" id="hwDone" class="switch" ' + (done ? 'checked' : '') + '>' +
+          '<span class="ri-title">Домашка сделана</span></label>' : '') + '</div>' +
+      '<button class="btn secondary" id="lsClose" style="margin-top:18px">Закрыть</button>',
+      () => {
+        $('lsClose').onclick = closeSheet;
+        const cb = $('hwDone');
+        if (cb) cb.onchange = () => { Store.toggleHw(e); toast(cb.checked ? 'Домашка отмечена' : 'Отметка снята'); };
+      }
+    );
+  }
+
+  // ---------------- расписание ----------------
+  function screenSchedule(root) {
+    const today = (new Date().getDay() + 6) % 7;
+    const day = S.schedDay == null ? (today < 6 ? today : 0) : S.schedDay;
+    const days = el('div', 'days');
+    U.DAYS_SHORT.slice(1).concat(['Сб']).forEach((d, i) => {
+      const b = el('button', 'daytab' + (i === day ? ' on' : ''), ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][i]);
+      b.onclick = () => { S.schedDay = i; render(); };
+      days.appendChild(b);
+    });
+    root.appendChild(days);
+
+    const cls = Store.className();
+    const body = el('div');
+    root.appendChild(body);
+
+    if (!cls) {
+      body.innerHTML = '<div class="card empty"><div class="flag">' + icon('schedule', 30) + '</div>Класс не выбран' +
+        '<div style="margin-top:6px" class="muted">Выбери класс, чтобы видеть уроки и звонки</div></div>';
+      const pick = el('button', 'btn', 'Выбрать класс');
+      pick.onclick = openClassSheet;
+      body.appendChild(pick);
+      setSubFor('schedule', 'класс не выбран');
+      return;
+    }
+
+    body.innerHTML = '<div class="skeleton"></div>';
+    const key = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'][day];
+    (async () => {
+      try {
+        const data = await loadSchedule(false);
+        const lessons = (((data.lessons || {})[cls] || {})[key] || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
+        const bells = ((day === 5 ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
+        body.innerHTML = '';
+        if (!lessons.length) {
+          body.innerHTML = '<div class="card empty">На ' + U.DAYS_FULL[(day + 1) % 7] + ' уроков нет</div>';
+        } else {
+          const card = el('div', 'card stagger');
+          card.style.padding = '0';
+          lessons.forEach((x) => {
+            const bell = bells.find((b) => Number(b.n) === Number(x.n));
+            const row = el('div', 'sched');
+            row.innerHTML =
+              '<div class="time"><b>' + (bell ? esc(bell.start) + '–' + esc(bell.end) : (x.n || '')) + '</b>' +
+                (bell ? x.n + '-й урок' : '') + '</div>' +
+              '<div style="flex:1;min-width:0"><div class="sched-subj">' + esc(x.subject || '') + '</div>' +
+                '<div class="sched-meta">' + [x.teacher, x.room ? 'каб. ' + x.room : ''].filter(Boolean).map(esc).join(' · ') + '</div></div>';
+            card.appendChild(row);
+          });
+          body.appendChild(card);
+        }
+        setSubFor('schedule', 'класс ' + cls + ' · ' + ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'][day]);
+      } catch (e) {
+        body.innerHTML = '<div class="card empty">Расписание недоступно<br><span class="muted">' + esc(e.message) + '</span></div>';
+      }
+    })();
+  }
+
+  function openClassSheet() {
+    (async () => {
+      let classes = S.classes;
+      if (!classes || !classes.length) {
+        try { await loadSchedule(false); classes = S.classes; } catch (e) {}
+      }
+      const current = Store.className();
+      openSheet(
+        '<h3>Класс</h3><div class="sub">Нужен для расписания и звонков</div>' +
+        '<div class="block"><div class="chips">' +
+          (classes && classes.length ? classes.map((c) =>
+            '<button class="pill' + (c === current ? ' accent' : '') + '" data-cls="' + esc(c) + '">' + esc(c) + '</button>').join('')
+            : '<span class="muted">Список классов недоступен</span>') +
+        '</div></div>',
+        (sheet) => {
+          sheet.querySelectorAll('[data-cls]').forEach((b) => {
+            b.onclick = () => {
+              Store.set(Store.KEYS.className, b.dataset.cls);
+              closeSheet();
+              toast('Класс: ' + b.dataset.cls);
+              render();
+            };
+          });
+        }
+      );
+    })();
+  }
+
+  // ---------------- оценки ----------------
+  function screenMarks(root) {
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+
+    (async () => {
+      try {
+        const subjects = await loadSubjects(false);
+        const periodMarks = subjects.flatMap((s) => Diary.currentPeriodLessons(s));
+        const overall = Diary.weightedAverage(periodMarks);
+        load.innerHTML = '';
+
+        const hero = el('div', 'card hero');
+        hero.innerHTML = '<div class="cap">Общий средний балл</div>' +
+          '<div class="big" style="color:' + gradeColor(overall) + '">' + (overall == null ? '—' : overall.toFixed(2).replace('.', ',')) +
+            (overall == null ? '' : '<small>из 5</small>') + '</div>' +
+          '<div class="note">' + subjects.length + ' предметов · ' + periodMarks.length + ' оценок</div>';
+        load.appendChild(hero);
+        load.appendChild(criticalBlock(subjects));
+
+        const week = el('button', 'pill', 'Итоги недели →');
+        week.style.margin = '4px 0 14px';
+        week.onclick = () => go({ screen: 'week', tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+        load.appendChild(week);
+
+        const list = el('div', 'stagger');
+        subjects.slice().sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru'))
+          .forEach((s) => list.appendChild(subjectCard(s)));
+        load.appendChild(list);
+        setSubFor('marks', subjects.length + ' предметов · ' + periodMarks.length + ' оценок');
+      } catch (e) {
+        load.innerHTML = '<div class="card empty">Оценки не загрузились<br><span class="muted">' + esc(e.message) + '</span></div>';
+      }
+    })();
+  }
+
+  function criticalBlock(subjects) {
+    const weak = subjects.map((s) => {
+      const lessons = Diary.currentPeriodLessons(s);
+      return {
+        s,
+        avg: Diary.weightedAverage(lessons),
+        twos: lessons.filter((m) => parseInt(m.mark, 10) <= 2).length,
+      };
+    }).filter((x) => (x.avg != null && x.avg < 3.5) || x.twos >= 3)
+      .sort((a, b) => (a.avg == null ? 99 : a.avg) - (b.avg == null ? 99 : b.avg));
+
+    const box = el('div', 'card critical');
+    if (!weak.length) {
+      box.innerHTML = '<div class="t">Всё под контролем</div><div class="s">Нет предметов со средним ниже 3,5</div>';
+      return box;
+    }
+    box.innerHTML = '<div class="t">Требуют внимания</div><div class="s">' +
+      weak.length + ' ' + U.plural(weak.length, 'предмет', 'предмета', 'предметов') + ' проседает</div>';
+    const list = el('div', 'critical-list');
+    weak.slice(0, 6).forEach(({ s, avg, twos }) => {
+      const chip = el('div', 'critical-chip');
+      chip.innerHTML = '<span>' + esc(s.subjectName) + '</span><b>' +
+        (avg == null ? 'нет оценок' : avg.toFixed(2).replace('.', ',')) +
+        (twos >= 3 ? ' · ' + twos + ' «2»' : '') + '</b>';
+      chip.onclick = () => go({ screen: 'subject', id: s.subjectId, tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+      list.appendChild(chip);
+    });
+    box.appendChild(list);
+    if (weak.length > 6) {
+      const more = el('button', 'pill', 'Все критические →');
+      more.style.marginTop = '10px';
+      more.onclick = () => go({ screen: 'critical', tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+      box.appendChild(more);
+    }
+    return box;
+  }
+
+  function subjectCard(s) {
+    const card = el('div', 'card tap');
+    const avg = Diary.currentPeriodAverage(s);
+    const recent = s.marks.filter((m) => m.mark).sort((a, b) => a.date - b.date).slice(-20);
+    card.innerHTML =
+      '<div class="subject-head">' +
+        '<div class="avatar" style="background:' + subjColor(s.subjectId) + '">' + esc(initials(s.subjectName)) + '</div>' +
+        '<div style="min-width:0"><div class="subject-name">' + esc(s.subjectName) + '</div>' +
+          (s.teacherName ? '<div class="teacher">' + esc(s.teacherName) + '</div>' : '') + '</div>' +
+        (avg != null ? '<div class="avgchip" style="color:' + gradeColor(avg) + ';background:rgba(120,126,160,.12)">' + avg.toFixed(2).replace('.', ',') + '</div>' : '') +
+      '</div>' +
+      (recent.length ? '<div class="chips">' + recent.map((m) =>
+        '<span class="chip" style="color:' + markColor(m.mark) + ';background:rgba(120,126,160,.14)">' + esc(m.mark) + '</span>').join('') + '</div>' : '') +
+      '<div class="subj-avg">' + (avg == null ? 'Нет оценок за период' : 'Средний за период: <b style="color:' + gradeColor(avg) + '">' + avg.toFixed(2).replace('.', ',') + '</b>') + '</div>';
+    card.onclick = () => go({ screen: 'subject', id: s.subjectId, tab: 'marks', back: { screen: 'marks', tab: 'marks' } });
+    return card;
+  }
+
+  function screenSubject(root) {
+    const s = (S.subjects || []).find((x) => x.subjectId === S.route.id);
+    if (!s) { root.innerHTML = '<div class="card empty">Предмет не найден</div>'; return; }
+    const avg = Diary.currentPeriodAverage(s);
+    const hero = el('div', 'card hero');
+    hero.innerHTML = '<div class="cap">Средний балл за период</div>' +
+      '<div class="big" style="color:' + gradeColor(avg) + '">' + (avg == null ? '—' : avg.toFixed(2).replace('.', ',')) +
+      (avg == null ? '' : '<small>из 5</small>') + '</div>' +
+      '<div class="note">' + esc(s.teacherName || '') + '</div>';
+    root.appendChild(hero);
+
+    const goalBtn = el('button', 'btn secondary', 'Поставить цель');
+    goalBtn.style.marginBottom = '14px';
+    goalBtn.onclick = () => openGoalSheet(s, 'YEAR');
+    root.appendChild(goalBtn);
+
+    const marks = s.marks.filter((m) => m.mark).sort((a, b) => a.date - b.date);
+    if (!marks.length) {
+      root.appendChild(el('div', 'card empty', 'Оценок по предмету пока нет'));
+    } else {
+      const card = el('div', 'card stagger');
+      card.style.padding = '0';
+      marks.slice().reverse().forEach((m) => {
+        const d = m.date ? new Date(m.date) : null;
+        const row = el('div', 'lesson tap');
+        const comment = m.comment || Store.commentFor(s.subjectId, m.lessonId);
+        row.innerHTML =
+          '<div class="lbody"><div class="lsubj">' + esc(d ? d.getDate() + ' ' + U.MONTHS[d.getMonth()] : '') + '</div>' +
+            '<div class="ltheme">' + esc(m.theme || '') + '</div>' +
+            (comment ? '<div class="lhw">За что: ' + esc(comment) + '</div>' : '') + '</div>' +
+          '<div class="mark ' + markClass(m.mark) + '">' + esc(m.mark) + '</div>';
+        row.onclick = () => openCommentSheet(s, m);
+        card.appendChild(row);
+      });
+      root.appendChild(card);
+      const hint = el('div', 'muted');
+      hint.style.margin = '8px 4px 0';
+      hint.textContent = 'Нажми на оценку, чтобы уточнить «за что».';
+      root.appendChild(hint);
+    }
+
+    const totals = Object.entries(s.totalMarks || {}).sort((a, b) => a[0] - b[0]);
+    if (totals.length) {
+      const labels = { 360000: '1 четв.', 360001: '2 четв.', 360002: '3 четв.', 360003: '4 четв.', 360011: '1 полуг.', 360012: '2 полуг.' };
+      const card = el('div', 'card');
+      card.innerHTML = '<div class="muted">' + totals.map(([p, v]) => esc(labels[p] || ('Пер. ' + p)) + ': ' + esc(v)).join(' · ') + '</div>';
+      root.appendChild(card);
+    }
+    setSubFor('subject', s.subjectName);
+  }
+
+  function openCommentSheet(s, m) {
+    const current = Store.commentFor(s.subjectId, m.lessonId) || m.comment || '';
+    openSheet(
+      '<h3>' + esc(s.subjectName) + '</h3><div class="sub">' + esc(m.mark) + ' · ' + esc(m.theme || 'без темы') + '</div>' +
+      '<div class="block"><div class="lbl">За что оценка</div>' +
+      '<input class="field" id="cmText" placeholder="Например: контрольная работа" value="' + esc(current) + '"></div>' +
+      '<button class="btn" id="cmSave" style="margin-top:16px">Сохранить</button>',
+      () => {
+        $('cmSave').onclick = () => {
+          Store.setComment(s.subjectId, m.lessonId, $('cmText').value.trim());
+          closeSheet();
+          toast('Сохранено');
+          render();
+        };
+      }
+    );
+  }
+
+  // ---------------- цели ----------------
+  function screenGoals(root) {
+    const load = el('div');
+    root.appendChild(load);
+    (async () => {
+      let subjects = [];
+      try { subjects = await loadSubjects(false); } catch (e) {}
+      const byId = {};
+      subjects.forEach((s) => { byId[s.subjectId] = s; });
+      const goals = Store.goals();
+      load.innerHTML = '';
+      load.appendChild(criticalBlock(subjects));
+      if (!goals.length) {
+        load.innerHTML += '<div class="card empty"><div class="flag">' + icon('flag', 30) + '</div><b>Целей пока нет</b>' +
+          '<div style="margin-top:6px">Открой «Оценки» → предмет → «Поставить цель»</div></div>';
+        setSubFor('goals', 'личные цели по предметам');
+        return;
+      }
+      const list = el('div', 'stagger');
+      goals.sort((a, b) => a.subjectName.localeCompare(b.subjectName, 'ru')).forEach((g) => {
+        const subject = byId[g.subjectId];
+        const lessons = subject ? Diary.marksForPeriod(subject, g.periodKey) : [];
+        const hint = subject ? Diary.hint(lessons, g) : 'Нет данных об оценках';
+        const need = subject ? Diary.needed(lessons, g.targetMark, g.allowedMarks) : null;
+        const avg = subject ? Diary.weightedAverage(lessons) : null;
+        const progress = avg == null ? 0 : Math.min(100, Math.max(0, (avg / 5) * 100));
+        const card = el('div', 'card tap');
+        card.innerHTML =
+          '<div class="subject-head">' +
+            '<div class="avatar" style="background:' + subjColor(g.subjectId) + '">' + esc(initials(g.subjectName)) + '</div>' +
+            '<div><div class="subject-name">' + esc(g.subjectName) + '</div>' +
+              '<div class="goal-meta">' + esc(Diary.period(g.periodKey).label) + ' · цель «' + g.targetMark + '»</div></div>' +
+            '<div class="goal-target" style="color:' + markColor(g.targetMark) + ';background:rgba(120,126,160,.14)">' + g.targetMark + '</div>' +
+          '</div>' +
+          '<div class="progress"><i style="width:' + progress + '%"></i></div>' +
+          '<div class="goal-hint"><span>' + esc(hint) + '</span><b>' + (need === 0 ? 'достигнута' : 'Изменить') + '</b></div>';
+        card.onclick = () => subject ? openGoalSheet(subject, g.periodKey) : toast('Оценки не загрузились');
+        list.appendChild(card);
+      });
+      load.appendChild(list);
+      setSubFor('goals', goals.length + ' ' + U.plural(goals.length, 'цель', 'цели', 'целей') + ' · следи за прогрессом');
+    })();
+  }
+
+  function openGoalSheet(subject, initialPeriod) {
+    const existing = Store.findGoal(subject.subjectId, initialPeriod || 'YEAR');
+    const gs = {
+      periodKey: initialPeriod || 'YEAR',
+      targetMark: existing ? existing.targetMark : 5,
+      allowed: new Set(existing ? existing.allowedMarks : [5]),
+    };
+    function paint() {
+      const lessons = Diary.marksForPeriod(subject, gs.periodKey);
+      const avg = Diary.weightedAverage(lessons);
+      const allowed = Array.from(gs.allowed).sort((a, b) => b - a);
+      const need = Diary.needed(lessons, gs.targetMark, allowed);
+      const chips = lessons.length
+        ? lessons.map((m) => '<span class="chip" style="color:' + markColor(m.mark) + ';background:rgba(120,126,160,.14)">' + esc(m.mark) + '</span>').join('')
+        : '<span class="muted">Оценок за этот период нет</span>';
+      let result;
+      let cls = '';
+      if (!allowed.length) { result = 'Выбери хотя бы одну оценку'; cls = 'var(--danger)'; }
+      else if (need == null) { result = 'С такими оценками цель недостижима'; cls = 'var(--danger)'; }
+      else if (need === 0) { result = 'Цель достигнута!'; cls = 'var(--success)'; }
+      else { result = 'Нужно ещё ' + need + ' ' + U.plural(need, 'оценка', 'оценки', 'оценок') + ' «' + Math.max.apply(null, allowed) + '»'; }
+
+      openSheet(
+        '<h3>Цель по предмету</h3><div class="sub">' + esc(subject.subjectName) + '</div>' +
+        '<div class="block"><div class="lbl">Текущие оценки</div><div class="chips">' + chips + '</div>' +
+          (lessons.length ? '<div class="subj-avg">Средний: <b>' + fmt2(avg) + '</b></div>' : '') + '</div>' +
+        '<div class="block"><div class="lbl">За какой период</div>' +
+          '<select class="field" id="gsPeriod">' + Diary.periods.map((p) =>
+            '<option value="' + p.key + '"' + (p.key === gs.periodKey ? ' selected' : '') + '>' + esc(p.label) + '</option>').join('') + '</select></div>' +
+        '<div class="block"><div class="lbl">Какую оценку хочешь</div><div class="row2">' +
+          [5, 4, 3].map((m) => '<button class="pill' + (gs.targetMark === m ? ' accent' : '') + '" data-target="' + m + '">' + m + '</button>').join('') + '</div></div>' +
+        '<div class="block"><div class="lbl">Какими оценками набирать</div><div class="row2">' +
+          [5, 4, 3, 2].map((m) => '<button class="pill' + (gs.allowed.has(m) ? ' accent' : '') + '" data-allowed="' + m + '">' + m + '</button>').join('') +
+        '</div><div class="muted" style="margin-top:6px">Можно выбрать несколько — посчитаем по лучшей</div></div>' +
+        '<div class="card" style="margin-top:16px;text-align:center;font-weight:700;' + (cls ? 'color:' + cls : '') + '">' + esc(result) + '</div>' +
+        '<button class="btn" id="gsSave"' + (allowed.length ? '' : ' disabled') + '>Установить цель</button>' +
+        (existing ? '<button class="btn danger" id="gsDelete" style="margin-top:10px">Удалить цель</button>' : ''),
+        (sheet) => {
+          $('gsPeriod').onchange = (ev) => { gs.periodKey = ev.target.value; paint(); };
+          sheet.querySelectorAll('[data-target]').forEach((b) => {
+            b.onclick = () => { gs.targetMark = Number(b.dataset.target); paint(); };
+          });
+          sheet.querySelectorAll('[data-allowed]').forEach((b) => {
+            b.onclick = () => {
+              const v = Number(b.dataset.allowed);
+              if (gs.allowed.has(v)) gs.allowed.delete(v); else gs.allowed.add(v);
+              paint();
+            };
+          });
+          $('gsSave').onclick = () => {
+            if (!gs.allowed.size) return;
+            Store.upsertGoal({
+              subjectId: subject.subjectId,
+              subjectName: subject.subjectName,
+              periodKey: gs.periodKey,
+              targetMark: gs.targetMark,
+              allowedMarks: Array.from(gs.allowed).sort((a, b) => b - a),
+            });
+            closeSheet();
+            toast('Цель сохранена');
+            render();
+          };
+          const del = $('gsDelete');
+          if (del) del.onclick = () => {
+            Store.removeGoal(subject.subjectId, gs.periodKey);
+            closeSheet();
+            toast('Цель удалена');
+            render();
+          };
+        }
+      );
+    }
+    paint();
+  }
+
+  // ---------------- итоги ----------------
+  function screenWeek(root) {
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div>';
+    (async () => {
+      try {
+        const subjects = await loadSubjects(false);
+        const { monday, sunday } = Diary.weekRange(0);
+        const from = monday.getTime();
+        const to = sunday.getTime() + 86399999;
+        const marks = [];
+        subjects.forEach((s) => s.marks.forEach((m) => {
+          const t = m.date ? new Date(m.date).getTime() : 0;
+          if (m.mark && t >= from && t <= to) marks.push({ ...m, subjectName: s.subjectName, subjectId: s.subjectId });
+        }));
+        load.innerHTML = '';
+        const avg = Diary.weightedAverage(marks);
+        const hero = el('div', 'card hero');
+        hero.innerHTML = '<div class="cap">Средний балл за неделю</div>' +
+          '<div class="big" style="color:' + gradeColor(avg) + '">' + (avg == null ? '—' : avg.toFixed(2).replace('.', ',')) + '</div>' +
+          '<div class="note">' + marks.length + ' ' + U.plural(marks.length, 'оценка', 'оценки', 'оценок') + '</div>';
+        load.appendChild(hero);
+        if (!marks.length) {
+          load.appendChild(el('div', 'card empty', 'На этой неделе оценок не было'));
+        } else {
+          const bySubj = {};
+          marks.forEach((m) => { (bySubj[m.subjectId] = bySubj[m.subjectId] || []).push(parseInt(m.mark, 10)); });
+          const ids = Object.keys(bySubj);
+          const avgOf = (arr) => arr.reduce((a, b) => a + b, 0) / arr.length;
+          const best = ids.slice().sort((a, b) => avgOf(bySubj[b]) - avgOf(bySubj[a]))[0];
+          const worst = ids.slice().sort((a, b) => avgOf(bySubj[a]) - avgOf(bySubj[b]))[0];
+          const nameOf = (id) => (subjects.find((s) => String(s.subjectId) === String(id)) || {}).subjectName || '';
+          const tiles = el('div', 'card');
+          tiles.innerHTML =
+            '<div class="lesson"><div class="lbody"><div class="lsubj">Лучший предмет</div><div class="ltheme">' + esc(nameOf(best)) + '</div></div>' +
+              '<div class="mark m5">' + fmt2(avgOf(bySubj[best])) + '</div></div>' +
+            (worst !== best ? '<div class="lesson"><div class="lbody"><div class="lsubj">Просел</div><div class="ltheme">' + esc(nameOf(worst)) + '</div></div>' +
+              '<div class="mark m2">' + fmt2(avgOf(bySubj[worst])) + '</div></div>' : '');
+          load.appendChild(tiles);
+          const card = el('div', 'card stagger');
+          card.style.padding = '0';
+          marks.sort((a, b) => new Date(a.date) - new Date(b.date)).forEach((m) => {
+            const d = new Date(m.date);
+            const row = el('div', 'lesson');
+            row.innerHTML = '<div class="lbody"><div class="lsubj">' + esc(m.subjectName) + '</div>' +
+              '<div class="ltheme">' + d.getDate() + ' ' + U.MONTHS_SHORT[d.getMonth()] + '</div></div>' +
+              '<div class="mark ' + markClass(m.mark) + '">' + esc(m.mark) + '</div>';
+            card.appendChild(row);
+          });
+          load.appendChild(card);
+        }
+        setSubFor('week', U.shortDate(monday) + ' — ' + U.shortDate(sunday));
+      } catch (e) {
+        load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
+      }
+    })();
+  }
+
+  function screenDay(root) {
+    const date = new Date(S.route.date || Date.now());
+    const { monday } = Diary.weekRange(0);
+    const diff = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - monday) / 86400000);
+    const weekOffset = diff >= 0 && diff <= 6 ? 0 : Math.floor(diff / 7);
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div>';
+    (async () => {
+      try {
+        const entries = (await loadWeek(weekOffset)).filter((e) => U.sameDay(e.date, date));
+        load.innerHTML = '';
+        const marks = entries.filter((e) => e.mark);
+        const avg = Diary.average(marks.map((e) => parseInt(e.mark, 10)));
+        const hero = el('div', 'card hero');
+        hero.innerHTML = '<div class="cap">Средний балл за день</div>' +
+          '<div class="big" style="color:' + gradeColor(avg) + '">' + (avg == null ? '—' : avg.toFixed(2).replace('.', ',')) + '</div>' +
+          '<div class="note">' + esc(U.fullDate(date)) + ' · ' + marks.length + ' ' + U.plural(marks.length, 'оценка', 'оценки', 'оценок') + '</div>';
+        load.appendChild(hero);
+        if (!marks.length) load.appendChild(el('div', 'card empty', 'В этот день оценок не было'));
+        const hw = entries.filter((e) => e.homework);
+        if (hw.length) {
+          const done = hw.filter(Store.isHwDone).length;
+          const card = el('div', 'card');
+          card.innerHTML = '<div class="critical"><div class="t">Домашнее задание</div><div class="s">' + done + ' из ' + hw.length + ' выполнено</div></div>';
+          hw.forEach((e) => {
+            const row = el('label', 'lesson');
+            row.style.cursor = 'pointer';
+            row.innerHTML = '<input type="checkbox" class="switch" ' + (Store.isHwDone(e) ? 'checked' : '') + '>' +
+              '<div class="lbody"><div class="lsubj">' + esc(e.subjectName) + '</div><div class="ltheme">' + esc(e.homework) + '</div></div>';
+            row.querySelector('input').onchange = () => { Store.toggleHw(e); render(); };
+            card.appendChild(row);
+          });
+          load.appendChild(card);
+        }
+        setSubFor('day', U.fullDate(date));
+      } catch (e) {
+        load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
+      }
+    })();
+  }
+
+  function screenCritical(root) {
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div>';
+    (async () => {
+      try {
+        const subjects = await loadSubjects(false);
+        const weak = subjects.map((s) => {
+          const lessons = Diary.currentPeriodLessons(s);
+          return {
+            s,
+            avg: Diary.weightedAverage(lessons),
+            twos: lessons.filter((m) => parseInt(m.mark, 10) <= 2).length,
+            total: lessons.length,
+          };
+        }).filter((x) => (x.avg != null && x.avg < 3.5) || x.twos >= 3)
+          .sort((a, b) => (a.avg == null ? 99 : a.avg) - (b.avg == null ? 99 : b.avg));
+        load.innerHTML = '';
+        if (!weak.length) {
+          load.appendChild(el('div', 'card empty', 'Критических предметов нет. Всё под контролем.'));
+          return;
+        }
+        const list = el('div', 'stagger');
+        weak.forEach(({ s, avg, twos, total }) => {
+          const reasons = [];
+          if (avg != null && avg < 3.5) reasons.push('средний балл ' + fmt2(avg));
+          if (twos >= 3) reasons.push(twos + ' «2»');
+          const card = el('div', 'card tap');
+          card.innerHTML = '<div class="subject-head">' +
+            '<div class="avatar" style="background:' + subjColor(s.subjectId) + '">' + esc(initials(s.subjectName)) + '</div>' +
+            '<div><div class="subject-name">' + esc(s.subjectName) + '</div>' +
+            '<div class="teacher">' + esc(reasons.join(' · ')) + ' · всего оценок: ' + total + '</div></div>' +
+            '<div class="avgchip" style="color:var(--danger);background:rgba(255,90,90,.12)">' + fmt2(avg) + '</div></div>' +
+            '<div class="goal-hint"><span>Поставь цель и держи балл</span><b>Цель →</b></div>';
+          card.onclick = () => openGoalSheet(s, 'YEAR');
+          list.appendChild(card);
+        });
+        load.appendChild(list);
+        setSubFor('critical', weak.length + ' ' + U.plural(weak.length, 'предмет требует', 'предмета требуют', 'предметов требуют') + ' внимания');
+      } catch (e) {
+        load.innerHTML = '<div class="card empty">Не удалось загрузить: ' + esc(e.message) + '</div>';
+      }
+    })();
+  }
+
+  // ---------------- события ----------------
+  function screenEvents(root) {
+    const load = el('div');
+    root.appendChild(load);
+    load.innerHTML = '<div class="skeleton"></div>';
+    (async () => {
+      try {
+        const events = await loadEvents();
+        load.innerHTML = '';
+        if (!events.length) {
+          load.innerHTML = '<div class="card empty"><div class="flag">' + icon('events', 30) + '</div>Событий пока нет</div>';
+          setSubFor('events', 'афиша школы');
+          return;
+        }
+        const list = el('div', 'stagger');
+        events.forEach((ev) => {
+          const d = ev.date ? new Date(ev.date + 'T00:00:00') : null;
+          const card = el('div', 'card');
+          card.innerHTML =
+            '<div class="event-date">' + (d ? d.getDate() + ' ' + U.MONTHS[d.getMonth()] : esc(ev.date || '')) +
+              (ev.time ? ' · ' + esc(ev.time) : '') + '</div>' +
+            '<div class="event-title">' + esc(ev.title || '') + '</div>' +
+            '<div class="event-text">' + (ev.text ? esc(ev.text) : (ev.content || '')) + '</div>' +
+            (ev.url ? '<a class="event-link" href="' + esc(ev.url) + '" target="_blank" rel="noopener">Открыть →</a>' : '');
+          list.appendChild(card);
+        });
+        load.appendChild(list);
+        setSubFor('events', events.length + ' ' + U.plural(events.length, 'событие', 'события', 'событий'));
+      } catch (e) {
+        load.innerHTML = '<div class="card empty">События не загрузились: ' + esc(e.message) + '</div>';
+      }
+    })();
+  }
+
+  // ---------------- поиск ----------------
+  const WEEKDAY_MAP = {
+    'понедельник': 1, 'вторник': 2, 'среда': 3, 'четверг': 4, 'пятница': 5, 'суббота': 6, 'воскресенье': 0,
+    'пн': 1, 'вт': 2, 'ср': 3, 'чт': 4, 'пт': 5, 'сб': 6, 'вс': 0,
+  };
+  function searchRanges() {
+    const monday = Diary.weekRange(0).monday;
+    const sunday = Diary.weekRange(0).sunday;
+    const prevMon = new Date(monday); prevMon.setDate(monday.getDate() - 7);
+    const prevSun = new Date(monday); prevSun.setDate(monday.getDate() - 1);
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const year = Store.uchYear() || U.schoolYearNow();
+    return [
+      { label: 'Текущая неделя', from: monday, to: sunday },
+      { label: 'Прошлая', from: prevMon, to: prevSun },
+      { label: 'Месяц', from: monthStart, to: monthEnd },
+      { label: 'Учебный год', from: new Date(year, 8, 1), to: new Date(year + 1, 7, 31) },
+    ];
+  }
+  function openSearch() {
+    const tab = S.route.tab || (TABS.indexOf(S.route.screen) >= 0 ? S.route.screen : 'dairy');
+    S.search = null;
+    go({ screen: 'search', tab, back: { screen: S.route.screen, tab } });
+  }
+  function screenSearch(root) {
+    const ranges = searchRanges();
+    if (!S.search) S.search = { q: '', quick: 0, from: ranges[0].from, to: ranges[0].to, results: [], searched: false, loading: false, error: null };
+    const st = S.search;
+
+    const form = el('div', 'card');
+    form.innerHTML = '<input class="field" id="q" placeholder="Например: математика, среда или контрольная" value="' + esc(st.q) + '" autocomplete="off">' +
+      '<button class="btn" id="go" style="margin-top:10px">Найти</button>';
+    root.appendChild(form);
+
+    const period = el('div', 'section');
+    root.appendChild(period);
+    const chips = el('div', 'chips');
+    ranges.forEach((r, i) => {
+      const b = el('button', 'pill' + (st.quick === i ? ' accent' : ''), r.label);
+      b.onclick = () => {
+        st.quick = i; st.from = r.from; st.to = r.to;
+        sync();
+        if (st.q.trim()) run();
+      };
+      chips.appendChild(b);
+    });
+    root.appendChild(chips);
+
+    const dates = el('div', 'card');
+    dates.innerHTML = '<div class="row2">' +
+      '<label class="muted" style="font-size:11px;font-weight:800">ОТ<input class="field" type="date" id="df" style="margin-top:6px" value="' + ymd(st.from) + '"></label>' +
+      '<label class="muted" style="font-size:11px;font-weight:800">ДО<input class="field" type="date" id="dt" style="margin-top:6px" value="' + ymd(st.to) + '"></label>' +
+      '</div>';
+    root.appendChild(dates);
+
+    const results = el('div');
+    root.appendChild(results);
+
+    function ymd(d) {
+      const x = new Date(d);
+      const p = (n) => String(n).padStart(2, '0');
+      return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+    }
+    function sync() {
+      period.textContent = 'Период · ' + U.shortDate(st.from) + ' — ' + U.shortDate(st.to);
+      const f = $('df');
+      const t = $('dt');
+      if (f) f.value = ymd(st.from);
+      if (t) t.value = ymd(st.to);
+      chips.querySelectorAll('.pill').forEach((b, i) => b.classList.toggle('accent', st.quick === i));
+    }
+
+    let token = 0;
+    async function run() {
+      const query = U.normText(st.q);
+      if (!query) { toast('Введите предмет или день недели'); return; }
+      const my = ++token;
+      st.loading = true; st.error = null;
+      draw();
+      try {
+        const entries = await fetchDairyByWeeks(st.from, st.to);
+        const wd = WEEKDAY_MAP[query];
+        const tokens = query.split(' ').filter(Boolean);
+        const found = entries.filter((e) => {
+          const hay = U.normText([e.subjectName, e.theme, e.homework, e.teacherFio, e.markComment, Store.commentFor(e.subjectId, e.lessonId)].join(' '));
+          const textMatch = hay.indexOf(query) >= 0 || (tokens.length > 1 && tokens.every((t) => hay.indexOf(t) >= 0));
+          const dayMatch = wd != null && new Date(e.date).getDay() === wd;
+          return textMatch || dayMatch;
+        }).sort((a, b) => new Date(a.date) - new Date(b.date));
+        if (my !== token) return;
+        st.results = found;
+        st.searched = true;
+      } catch (e) {
+        if (my !== token) return;
+        st.error = e.message;
+      }
+      st.loading = false;
+      draw();
+    }
+
+    function draw() {
+      results.innerHTML = '';
+      if (st.loading) { results.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>'; return; }
+      if (st.error) { results.innerHTML = '<div class="card empty">Не удалось выполнить поиск<br><span class="muted">' + esc(st.error) + '</span></div>'; return; }
+      if (!st.searched) return;
+      if (!st.results.length) {
+        results.innerHTML = '<div class="card empty">Ничего не нашлось<br><span class="muted">Попробуй другое слово или выбери «Месяц» / «Учебный год».</span></div>';
+        return;
+      }
+      const n = st.results.length;
+      const badge = el('div', 'muted');
+      badge.style.margin = '12px 4px 8px';
+      badge.textContent = n + ' ' + U.plural(n, 'запись', 'записи', 'записей');
+      results.appendChild(badge);
+      const groups = new Map();
+      st.results.forEach((e) => {
+        const k = U.dateKey(e.date);
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(e);
+      });
+      groups.forEach((items) => {
+        const d = new Date(items[0].date);
+        const title = el('div', 'daytitle');
+        title.innerHTML = '<b>' + esc(U.DAYS_TITLE[d.getDay()]) + ', ' + d.getDate() + ' ' + U.MONTHS[d.getMonth()] + '</b>';
+        results.appendChild(title);
+        const card = el('div', 'card');
+        card.style.padding = '0';
+        items.forEach((e) => card.appendChild(lessonRow(e)));
+        results.appendChild(card);
+      });
+    }
+
+    const input = $('q');
+    input.addEventListener('input', () => { st.q = input.value; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+    $('go').onclick = run;
+    $('df').onchange = (e) => {
+      st.from = new Date(e.target.value + 'T00:00:00');
+      if (st.to < st.from) st.to = st.from;
+      st.quick = -1; sync();
+      if (st.q.trim()) run();
+    };
+    $('dt').onchange = (e) => {
+      st.to = new Date(e.target.value + 'T00:00:00');
+      if (st.from > st.to) st.from = st.to;
+      st.quick = -1; sync();
+      if (st.q.trim()) run();
+    };
+
+    sync();
+    draw();
+    input.focus();
+    setSubFor('search', 'предмет, тема, д/з или день недели');
+  }
+
+  // ---------------- настройки ----------------
+  function row(ico, title, sub, value, act) {
+    const icoHtml = ICONS[ico] ? icon(ico, 19) : esc(ico);
+    return '<div class="row-item"' + (act ? ' data-act="' + act + '"' : '') + '>' +
+      '<div class="ri-ico">' + icoHtml + '</div>' +
+      '<div class="ri-body"><div class="ri-title">' + esc(title) + '</div>' +
+        (sub ? '<div class="ri-sub">' + esc(sub) + '</div>' : '') + '</div>' +
+      (value ? '<div class="ri-value">' + esc(value) + '</div>' : '') + '</div>';
+  }
+
+  function screenSettings(root) {
+    const u = S.user;
+    root.appendChild(el('div', 'section', 'Аккаунт'));
+    const prof = el('div', 'card');
+    prof.innerHTML = '<div class="subject-head">' +
+      '<div class="avatar" style="background:linear-gradient(140deg,var(--accent),var(--accent-2))">' + esc((u && u.fio || 'Л').slice(0, 1)) + '</div>' +
+      '<div><div class="subject-name">' + esc(u ? u.fio : 'Ученик') + '</div>' +
+      '<div class="teacher">' + esc(u && u.uchName ? u.uchName : 'ЛинТех 28') + '</div></div></div>';
+    root.appendChild(prof);
+
+    root.appendChild(el('div', 'section', 'Разделы'));
+    const nav = el('div', 'card rows');
+    const unread = Store.unreadNotifs();
+    nav.innerHTML =
+      row('palette', 'Оформление', 'Тема, фон и иконка', '', 'appearance') +
+      row('bell', 'Уведомления', unread ? unread + ' новых' : 'оценки и напоминания', '', 'notifications') +
+      row('download', 'Экспорт', 'Оценки, дневник и расписание', '', 'export') +
+      row('users', 'Класс', 'Для расписания и звонков', Store.className() || 'не выбран', 'class');
+    root.appendChild(nav);
+    nav.querySelector('[data-act="appearance"]').onclick = () => go({ screen: 'appearance', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
+    nav.querySelector('[data-act="notifications"]').onclick = () => go({ screen: 'notifications', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
+    nav.querySelector('[data-act="export"]').onclick = () => go({ screen: 'export', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
+    nav.querySelector('[data-act="class"]').onclick = openClassSheet;
+
+    root.appendChild(el('div', 'section', 'Данные'));
+    const dataCard = el('div', 'card rows');
+    dataCard.innerHTML = row('trash', 'Очистить кэш', 'Загрузить данные заново', '', 'clear') +
+      row('refresh', 'Обновить оценки и расписание', 'Сбросить сохранённые данные', '', 'refresh');
+    root.appendChild(dataCard);
+    dataCard.querySelector('[data-act="clear"]').onclick = () => {
+      S.diary.clear(); S.subjects = null; S.schedule = null;
+      toast('Кэш очищен');
+    };
+    dataCard.querySelector('[data-act="refresh"]').onclick = () => {
+      S.subjects = null; S.schedule = null; S.subjectsAt = 0; S.scheduleAt = 0;
+      Store.del(Store.KEYS.marksCache); Store.del(Store.KEYS.scheduleCache);
+      toast('Данные обновятся при открытии экранов');
+    };
+
+    root.appendChild(el('div', 'section', 'О приложении'));
+    const about = el('div', 'card rows');
+    about.innerHTML = row('info', 'Версия', '3.0.4 · ios26', '', '') +
+      row('download', 'Релизы и APK', 'github.com/Bossbabos354/lintech-diary', '↗', 'releases') +
+      row('logout', 'Выйти из аккаунта', '', '', 'logout');
+    root.appendChild(about);
+    about.querySelector('[data-act="releases"]').onclick = () =>
+      window.open('https://github.com/Bossbabos354/lintech-diary/releases', '_blank');
+    about.querySelector('[data-act="logout"]').onclick = logout;
+
+    setSubFor('settings', u ? u.fio : 'аккаунт и оформление');
+  }
+
+  function screenAppearance(root) {
+    const theme = Store.themeRaw();
+    const bg = Store.background();
+    const iconPref = Store.icon();
+
+    root.appendChild(el('div', 'section', 'Тема'));
+    const themeCard = el('div', 'card');
+    themeCard.innerHTML = '<div class="segment">' +
+      [['system', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['zhan', 'Книжная']]
+        .map(([k, l]) => '<button data-theme="' + k + '" class="' + (theme === k ? 'on' : '') + '">' + l + '</button>').join('') +
+      '</div>';
+    root.appendChild(themeCard);
+    themeCard.querySelectorAll('[data-theme]').forEach((b) => {
+      b.onclick = () => { setTheme(b.dataset.theme); };
+    });
+
+    root.appendChild(el('div', 'section', 'Фон приложения'));
+    const bgCard = el('div', 'card');
+    bgCard.innerHTML = '<div class="row2">' +
+      '<button class="bg-choice' + (bg !== 'photo' ? ' on' : '') + '" data-bg="gradient"><span class="bg-prev grad"></span>Градиент</button>' +
+      '<button class="bg-choice' + (bg === 'photo' ? ' on' : '') + '" data-bg="photo"><span class="bg-prev photo"></span>Фотография</button>' +
+      '</div>';
+    root.appendChild(bgCard);
+    bgCard.querySelectorAll('[data-bg]').forEach((b) => {
+      b.onclick = () => { Store.setBackground(b.dataset.bg); applyTheme(); render(); };
+    });
+
+    root.appendChild(el('div', 'section', 'Иконка'));
+    const iconCard = el('div', 'card');
+    iconCard.innerHTML = '<div class="row2">' +
+      '<button class="bg-choice' + (iconPref === 'new' ? ' on' : '') + '" data-icon="new"><span class="app-ico new">28</span>Новая</button>' +
+      '<button class="bg-choice' + (iconPref === 'old' ? ' on' : '') + '" data-icon="old"><span class="app-ico old">ЛТ</span>Старая</button>' +
+      '</div><div class="muted" style="margin-top:10px">В браузере меняется значок на этом экране.</div>';
+    root.appendChild(iconCard);
+    iconCard.querySelectorAll('[data-icon]').forEach((b) => {
+      b.onclick = () => { Store.setIcon(b.dataset.icon); render(); };
+    });
+    setSubFor('appearance', 'тема, фон и иконка');
+  }
+
+  function screenNotifications(root) {
+    const on = Store.notifOn();
+    root.appendChild(el('div', 'section', 'Настройки'));
+    const cfg = el('div', 'card rows');
+    cfg.innerHTML =
+      '<label class="row-item"><div class="ri-body"><div class="ri-title">Уведомления</div>' +
+        '<div class="ri-sub">Новые оценки и домашние задания</div></div>' +
+        '<input type="checkbox" id="nOn" class="switch" ' + (on ? 'checked' : '') + '></label>' +
+      '<div class="row-item"><div class="ri-body"><div class="ri-title">Тихие часы</div>' +
+        '<div class="ri-sub">С ' + Store.get(Store.KEYS.quietFrom, '22') + ':00 до ' + Store.get(Store.KEYS.quietTo, '7') + ':00</div></div></div>' +
+      '<div class="row-item"><div class="ri-body"><div class="ri-title">Дайджест</div>' +
+        '<div class="ri-sub">Сводка оценок за день</div></div>' +
+        '<select class="field" id="nDigest" style="width:90px;padding:8px">' +
+          Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (Number(Store.get(Store.KEYS.digest, '19')) === h ? ' selected' : '') + '>' +
+            (h < 10 ? '0' + h : h) + ':00</option>').join('') +
+        '</select></div>';
+    root.appendChild(cfg);
+    $('nOn').onchange = (e) => {
+      Store.set(Store.KEYS.notifOn, e.target.checked ? '1' : '0');
+      if (e.target.checked && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+      toast(e.target.checked ? 'Уведомления включены' : 'Уведомления выключены');
+    };
+    $('nDigest').onchange = (e) => Store.set(Store.KEYS.digest, e.target.value);
+
+    root.appendChild(el('div', 'section', 'Новые оценки'));
+    const list = el('div', 'card');
+    list.style.padding = '0';
+    const items = Store.notifs();
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">Пока пусто</div>';
+    } else {
+      items.forEach((n) => {
+        const t = new Date(n.at);
+        const r = el('div', 'lesson tap');
+        r.innerHTML = '<div class="avatar sm" style="background:' + subjColor(n.subjectId || 0) + '">' + icon('marks', 16) + '</div>' +
+          '<div class="lbody"><div class="lsubj">' + esc(n.title) + '</div><div class="ltheme">' + esc(n.text) + '</div>' +
+          '<div class="lteacher">' + t.getDate() + ' ' + U.MONTHS_SHORT[t.getMonth()] + ', ' +
+            String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + '</div></div>' +
+          (n.read ? '' : '<span class="dotbadge" style="position:static"></span>');
+        r.onclick = () => {
+          Store.saveNotifs(Store.notifs().map((x) => x.id === n.id ? { ...x, read: true } : x));
+          if (n.subjectId) go({ screen: 'subject', id: n.subjectId, tab: 'marks', back: { screen: 'notifications', tab: 'marks' } });
+          else render();
+        };
+        list.appendChild(r);
+      });
+    }
+    root.appendChild(list);
+    const clear = el('button', 'btn danger', 'Очистить список');
+    clear.style.marginTop = '8px';
+    clear.onclick = () => { Store.saveNotifs([]); render(); toast('Список очищен'); };
+    root.appendChild(clear);
+    setSubFor('notifications', Store.unreadNotifs() ? Store.unreadNotifs() + ' новых' : 'оценки и напоминания');
+  }
+
+  // ---------------- экспорт ----------------
+  function download(name, text, mime) {
+    const blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  const csvCell = (v) => {
+    const s = String(v == null ? '' : v);
+    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const dd = (d) => {
+    const x = new Date(d);
+    const p = (n) => String(n).padStart(2, '0');
+    return p(x.getDate()) + '.' + p(x.getMonth() + 1) + '.' + x.getFullYear();
+  };
+
+  function screenExport(root) {
+    root.appendChild(el('div', 'section', 'Файлы'));
+    const card = el('div', 'card rows');
+    card.innerHTML = row('marks', 'Оценки', 'CSV: предмет, дата, оценка, вес', '', 'csvMarks') +
+      row('dairy', 'Дневник недели', 'CSV: уроки, темы и домашние задания', '', 'csvDiary') +
+      row('schedule', 'Расписание', 'ICS для календаря', '', 'ics') +
+      row('download', 'Резервная копия целей', 'JSON', '', 'goals');
+    root.appendChild(card);
+
+    card.querySelector('[data-act="csvMarks"]').onclick = async () => {
+      try {
+        const subjects = await loadSubjects(false);
+        const rows = [['Предмет', 'Дата', 'Оценка', 'Вес', 'Тема'].map(csvCell).join(';')];
+        subjects.forEach((s) => s.marks.filter((m) => m.mark).forEach((m) => {
+          rows.push([s.subjectName, dd(m.date), m.mark, m.weight == null ? 1 : m.weight, m.theme || ''].map(csvCell).join(';'));
+        }));
+        download('lintech-marks.csv', '\ufeff' + rows.join('\r\n'), 'text/csv;charset=utf-8');
+        toast('Файл с оценками скачан');
+      } catch (e) { toast('Ошибка: ' + e.message); }
+    };
+
+    card.querySelector('[data-act="csvDiary"]').onclick = async () => {
+      try {
+        const entries = await loadWeek(S.weekOffset || 0);
+        const rows = [['Дата', 'Урок', 'Предмет', 'Тема', 'Домашнее задание', 'Оценка'].map(csvCell).join(';')];
+        entries.forEach((e) => rows.push([dd(e.date), e.lessonNumber, e.subjectName, e.theme || '', e.homework || '', e.mark || ''].map(csvCell).join(';')));
+        download('lintech-diary.csv', '\ufeff' + rows.join('\r\n'), 'text/csv;charset=utf-8');
+        toast('Дневник скачан');
+      } catch (e) { toast('Ошибка: ' + e.message); }
+    };
+
+    card.querySelector('[data-act="ics"]').onclick = async () => {
+      try {
+        const data = await loadSchedule(false);
+        const cls = Store.className() || (data.classes || [])[0];
+        if (!cls) throw new Error('Класс не выбран');
+        const { monday } = Diary.weekRange(0);
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = (d) => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+        const keys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+        const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LinTech 28//RU'];
+        keys.forEach((k, i) => {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          const bells = ((k === 'sat' ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
+          (((data.lessons || {})[cls] || {})[k] || []).forEach((x) => {
+            const bell = bells.find((b) => Number(b.n) === Number(x.n));
+            const start = bell ? bell.start : '08:30';
+            const end = bell ? bell.end : '09:15';
+            lines.push('BEGIN:VEVENT', 'UID:' + cls + '-' + stamp(d) + '-' + x.n + '@lintech28',
+              'DTSTAMP:' + stamp(d) + 'T000000', 'DTSTART;TZID=Europe/Kirov:' + stamp(d) + 'T' + start.replace(':', '') + '00',
+              'DTEND;TZID=Europe/Kirov:' + stamp(d) + 'T' + end.replace(':', '') + '00',
+              'SUMMARY:' + (x.subject || 'Урок') + (x.room ? ' (каб. ' + x.room + ')' : ''),
+              'END:VEVENT');
+          });
+        });
+        lines.push('END:VCALENDAR');
+        download('lintech-schedule.ics', lines.join('\r\n'), 'text/calendar;charset=utf-8');
+        toast('Календарь скачан');
+      } catch (e) { toast('Ошибка: ' + e.message); }
+    };
+
+    card.querySelector('[data-act="goals"]').onclick = () => {
+      download('lintech-goals.json', JSON.stringify(Store.goals(), null, 2), 'application/json');
+      toast('Цели сохранены в файл');
+    };
+    setSubFor('export', 'оценки, дневник и расписание');
+  }
+
+  // ---------------- вход и запуск ----------------
+  function showLogin() {
+    $('app').hidden = true;
+    $('login').hidden = false;
+    $('login').innerHTML =
+      '<div class="logo">28</div>' +
+      '<h1>ЛинТех 28</h1>' +
+      '<div class="sub">Электронный дневник школы №28</div>' +
+      '<div class="card" style="padding:18px">' +
+        '<label class="muted" style="font-size:11px;font-weight:800">ЛОГИН</label>' +
+        '<input class="field" id="lgLogin" autocapitalize="none" autocomplete="username" placeholder="Логин" style="margin-top:6px">' +
+        '<label class="muted" style="display:block;margin-top:12px;font-size:11px;font-weight:800">ПАРОЛЬ</label>' +
+        '<input class="field" id="lgPass" type="password" autocomplete="current-password" placeholder="Пароль" style="margin-top:6px">' +
+        '<button class="btn" id="lgBtn" style="margin-top:16px">Войти</button>' +
+        '<div class="form-error" id="lgErr"></div>' +
+      '</div>' +
+      '<div class="muted" style="text-align:center;margin-top:14px">Данные журнала идут через прокси</div>';
+
+    async function submit() {
+      const login = $('lgLogin').value.trim();
+      const pass = $('lgPass').value;
+      const err = $('lgErr');
+      const btn = $('lgBtn');
+      err.textContent = '';
+      if (!login || !pass) { err.textContent = 'Введите логин и пароль'; return; }
+      btn.disabled = true;
+      btn.textContent = 'Вхожу…';
+      try {
+        const res = await Diary.login(login, pass);
+        if (!res) throw new Error('Неверный логин или пароль');
+        Store.set(Store.KEYS.login, login);
+        Store.set(Store.KEYS.password, pass);
+        Store.setStudentId(res.studentId);
+        Store.set('diary_user_id', String(res.userId));
+        if (!Store.uchYear()) Store.setUchYear(U.schoolYearNow());
+        S.user = { fio: res.fio, uchName: '' };
+        showApp();
+        Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
+        Diary.getUchYear().then((y) => Store.setUchYear(y)).catch(() => {});
+      } catch (e) {
+        err.textContent = e.message || 'Не удалось войти';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Войти';
+      }
+    }
+    $('lgBtn').onclick = submit;
+    $('lgPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  }
+
+  function logout() {
+    Store.clearAccount();
+    ['diary_user_id'].forEach(Store.del);
+    S.subjects = null; S.schedule = null; S.diary.clear(); S.user = null; S.search = null;
+    showLogin();
+  }
+
+  function showApp() {
+    $('login').hidden = true;
+    $('app').hidden = false;
+    S.route = { screen: 'dairy', tab: 'dairy' };
+    S.weekOffset = 0;
+    render();
+    setTimeout(() => { loadSchedule(false).catch(() => {}); }, 800);
+  }
+
+  async function boot() {
+    applyTheme();
+    const started = Date.now();
+    const splash = $('splash');
+    const hide = () => {
+      const left = Math.max(0, 1000 - (Date.now() - started));
+      setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 420); }, left);
+    };
+    const line = $('splashLine');
+    if (line) {
+      const lines = ['Дневник', 'Оценки', 'Расписание', 'Цели', 'События'];
+      let i = 0;
+      setInterval(() => {
+        if (!$('splashLine')) return;
+        line.textContent = lines[i++ % lines.length];
+        line.classList.remove('in');
+        void line.offsetWidth;
+        line.classList.add('in');
+      }, 240);
+    }
+
+    const login = Store.login();
+    const pass = Store.password();
+    if (!login || !pass) { hide(); showLogin(); return; }
+
+    await Diary.restoreSession(login, pass);
+    if (!Store.uchYear()) Store.setUchYear(U.schoolYearNow());
+    showApp();
+    hide();
+    Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
+    Diary.getUchYear().then((y) => Store.setUchYear(y)).catch(() => {});
+  }
+
+  // отладка и тесты
+  window.LT28 = { state: S, go, render, showApp, showLogin };
+
+  boot();
+})();
