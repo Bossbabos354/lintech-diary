@@ -637,7 +637,7 @@
     (async () => {
       try {
         const data = await loadSchedule(false);
-        const lessons = (((data.lessons || {})[cls] || {})[key] || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
+        const lessons = (((data.lessons || {})[cls] || {})[key] || []).filter((x) => !x.hidden).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
         const bells = ((day === 5 ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
         body.innerHTML = '';
         if (!lessons.length) {
@@ -1591,7 +1591,7 @@
           const d = new Date(monday);
           d.setDate(monday.getDate() + i);
           const bells = ((k === 'sat' ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
-          (((data.lessons || {})[cls] || {})[k] || []).forEach((x) => {
+          (((data.lessons || {})[cls] || {})[k] || []).filter((x) => !x.hidden).forEach((x) => {
             const bell = bells.find((b) => Number(b.n) === Number(x.n));
             const start = bell ? bell.start : '08:30';
             const end = bell ? bell.end : '09:15';
@@ -1625,7 +1625,7 @@
     const cls = Store.className();
     if (!cls) return;
     const key = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'][day];
-    const lessons = (((data.lessons || {})[cls] || {})[key] || []).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
+    const lessons = (((data.lessons || {})[cls] || {})[key] || []).filter((x) => !x.hidden).slice().sort((a, b) => (a.n || 0) - (b.n || 0));
     if (!lessons.length) return;
     const bells = ((day === 5 ? (data.bells || {}).saturday : (data.bells || {}).weekday) || []);
     const mins = (t) => { const p = String(t || '').split(':'); return Number(p[0]) * 60 + Number(p[1]); };

@@ -14,6 +14,7 @@
 | 3.0.6 | десктоп 3.0.6 (снят с поддержки) | `e52edb7` | `.deb`, `.rpm`, `.msi` |
 | 3.1 | Android 3.1 | тег `v3.1` | APK `SchoolDiary-3.1.apk` |
 | 3.1.1 | Android 3.1.1 — вибрация | тег `v3.1.1` | APK `SchoolDiary-3.1.1.apk` |
+| 3.1.2 | Android 3.1.2 — скрытые уроки | тег `v3.1.2` | APK `SchoolDiary-3.1.2.apk` |
 
 ## Как выбрать файл
 
