@@ -257,3 +257,135 @@ body.admin {
   .head-actions { width: 100%; }
   .head-actions .btn { flex: 1; }
 }
+
+/* ============================================================================
+   Тёмная тема
+   ============================================================================ */
+html[data-theme="dark"] { color-scheme: dark; }
+
+html[data-theme="dark"] body.admin {
+  background:
+    radial-gradient(1100px 500px at 10% -10%, rgba(45, 129, 255, .16), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(120, 110, 255, .14), transparent 55%),
+    var(--bg);
+}
+
+html[data-theme="dark"] .admin-bar {
+  background: rgba(18, 19, 22, .82);
+  border-bottom-color: var(--line);
+}
+
+html[data-theme="dark"] .admin .panel,
+html[data-theme="dark"] .adm-card,
+html[data-theme="dark"] .side-card {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .35);
+}
+
+html[data-theme="dark"] .admin input[type="text"],
+html[data-theme="dark"] .admin input[type="password"],
+html[data-theme="dark"] .admin input[type="number"],
+html[data-theme="dark"] .admin input[type="time"],
+html[data-theme="dark"] .admin select,
+html[data-theme="dark"] .classes-edit textarea {
+  background: rgba(255, 255, 255, .05);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="dark"] .admin input::placeholder,
+html[data-theme="dark"] .admin textarea::placeholder { color: var(--faint); }
+html[data-theme="dark"] .admin input:focus,
+html[data-theme="dark"] .admin select:focus,
+html[data-theme="dark"] .admin textarea:focus {
+  background: rgba(255, 255, 255, .08);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(45, 129, 255, .25);
+}
+
+html[data-theme="dark"] .admin .btn.secondary {
+  background: rgba(255, 255, 255, .06);
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="dark"] .admin .btn.secondary:hover { background: rgba(255, 255, 255, .11); }
+
+html[data-theme="dark"] .msg.ok {
+  background: rgba(46, 190, 114, .16);
+  color: #7ee0a8;
+  border-color: rgba(46, 190, 114, .35);
+}
+html[data-theme="dark"] .msg.err {
+  background: rgba(255, 90, 90, .14);
+  color: var(--danger);
+  border-color: rgba(255, 90, 90, .35);
+}
+
+html[data-theme="dark"] .side-card,
+html[data-theme="dark"] .admin .panel { background: var(--bg-raised); }
+
+html[data-theme="dark"] .class-item:hover { background: rgba(255, 255, 255, .06); }
+html[data-theme="dark"] .class-item.on {
+  background: rgba(45, 129, 255, .16);
+  border-color: rgba(45, 129, 255, .45);
+  color: var(--accent-ink);
+}
+html[data-theme="dark"] .class-item .meta .hid,
+html[data-theme="dark"] .hidden-badge,
+html[data-theme="dark"] .save-state.dirty { color: #ffb35f; }
+
+html[data-theme="dark"] .bells-switch,
+html[data-theme="dark"] .day-tabs { background: rgba(255, 255, 255, .04); }
+html[data-theme="dark"] .bells-switch button.on,
+html[data-theme="dark"] .day-tab.on {
+  background: rgba(255, 255, 255, .1);
+  color: var(--ink);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
+}
+html[data-theme="dark"] .day-tab.on small { color: var(--accent-ink); }
+
+html[data-theme="dark"] .lesson-card {
+  background: rgba(255, 255, 255, .035);
+  border-color: var(--line);
+}
+html[data-theme="dark"] .lesson-card.hidden {
+  background: repeating-linear-gradient(-45deg,
+    rgba(255, 255, 255, .035), rgba(255, 255, 255, .035) 10px,
+    rgba(255, 255, 255, .065) 10px, rgba(255, 255, 255, .065) 20px);
+}
+
+html[data-theme="dark"] .empty-day {
+  background: rgba(255, 255, 255, .025);
+  border-color: var(--line-strong);
+}
+
+html[data-theme="dark"] .icon-btn {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+html[data-theme="dark"] .icon-btn:hover { background: rgba(255, 255, 255, .08); color: var(--ink); }
+html[data-theme="dark"] .icon-btn.eye {
+  background: rgba(45, 129, 255, .14);
+  border-color: rgba(45, 129, 255, .35);
+  color: var(--accent-ink);
+}
+html[data-theme="dark"] .icon-btn.eye.on {
+  background: rgba(255, 90, 90, .14);
+  border-color: rgba(255, 90, 90, .35);
+  color: var(--danger);
+}
+
+html[data-theme="dark"] .bell-row .del:hover,
+html[data-theme="dark"] .icon-btn.del:hover { background: rgba(255, 90, 90, .16); }
+
+html[data-theme="dark"] .admin-foot { border-top-color: var(--line); }
+html[data-theme="dark"] .admin-head code,
+html[data-theme="dark"] .hint code { background: rgba(255, 255, 255, .07); color: var(--ink); }
+html[data-theme="dark"] .admin-head h1,
+html[data-theme="dark"] .admin .panel h2,
+html[data-theme="dark"] .bar-brand { color: var(--ink); }
+
+/* переключатель темы */
+#themeBtn { min-width: 0; }
+@media (max-width: 620px) {
+  html[data-theme="dark"] .admin-bar { background: rgba(18, 19, 22, .92); }
+}
