@@ -16,7 +16,8 @@ data class ScheduleLesson(
     val n: Int,
     val subject: String,
     val teacher: String? = null,
-    val room: String? = null
+    val room: String? = null,
+    val hidden: Boolean = false
 )
 
 @Immutable
@@ -37,7 +38,7 @@ data class SchoolSchedule(
 ) {
     /** Уроки класса на конкретный день (ключи: mon, tue, ...). */
     fun lessonsFor(className: String, dayKey: String): List<ScheduleLesson> =
-        lessons[className]?.get(dayKey).orEmpty().sortedBy { it.n }
+        lessons[className]?.get(dayKey).orEmpty().filter { !it.hidden }.sortedBy { it.n }
 
     /** Звонки на день: суббота — отдельный набор, остальные — будни. */
     fun bellsFor(dayKey: String): List<BellTime> =
