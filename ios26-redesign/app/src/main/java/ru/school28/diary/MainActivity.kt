@@ -23,20 +23,28 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Grade
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +60,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -73,6 +85,7 @@ import ru.school28.diary.ui.screens.DaySummaryScreen
 import ru.school28.diary.ui.screens.EventsScreen
 import ru.school28.diary.ui.screens.GoalSheet
 import ru.school28.diary.ui.screens.GoalsScreen
+import ru.school28.diary.ui.screens.HomeworkTomorrowScreen
 import ru.school28.diary.ui.screens.LessonSheet
 import ru.school28.diary.ui.screens.MarksScreen
 import ru.school28.diary.ui.screens.ScheduleScreen
@@ -135,6 +148,9 @@ class MainActivity : ComponentActivity() {
         // Протяжка дневника: 0 — свёрнуто, 1 — обновление запущено.
         // Прогресс приходит покадрово из DairyScreen, своей анимации не нужно.
         var pullProgress by remember { mutableFloatStateOf(0f) }
+        var homeworkOpen by remember { mutableStateOf(false) }
+        var homeworkPull by remember { mutableFloatStateOf(0f) }
+        var homeworkPullStep by remember { mutableIntStateOf(0) }
         // Сохраняем состояние экранов (скролл, фильтры) между переключениями вкладок.
         val screenState = rememberSaveableStateHolder()
 
@@ -239,7 +255,7 @@ class MainActivity : ComponentActivity() {
             }
 
             AnimatedVisibility(
-                visible = !settingsOpen,
+                visible = !settingsOpen && !homeworkOpen,
                 enter = fadeIn(tween(200)),
                 exit = fadeOut(tween(160)),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -258,18 +274,82 @@ class MainActivity : ComponentActivity() {
                         )
                         .navigationBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, top = 34.dp, bottom = 10.dp)
+                        .pointerInput(Unit) {
+                            val thresholdPx = 140.dp.toPx()
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    homeworkPull = 0f
+                                    homeworkPullStep = 0
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    val next = (homeworkPull - dragAmount / thresholdPx).coerceIn(0f, 1f)
+                                    val step = (next * 6f).toInt()
+                                    if (next > homeworkPull && step > homeworkPullStep) {
+                                        Haptics.light(ctx)
+                                    }
+                                    homeworkPullStep = step
+                                    homeworkPull = next
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    val open = homeworkPull >= 0.92f
+                                    if (open) {
+                                        Haptics.medium(ctx)
+                                        homeworkOpen = true
+                                    }
+                                    homeworkPull = 0f
+                                    homeworkPullStep = 0
+                                },
+                                onDragCancel = {
+                                    homeworkPull = 0f
+                                    homeworkPullStep = 0
+                                },
+                            )
+                        }
                 ) {
-                    GlassTabBar(
-                        items = listOf(
-                            GlassTabItem("Дневник", Icons.Rounded.MenuBook),
-                            GlassTabItem("Расписание", Icons.Rounded.CalendarMonth),
-                            GlassTabItem("Оценки", Icons.Rounded.Grade),
-                            GlassTabItem("Цели", Icons.Rounded.Flag),
-                            GlassTabItem("События", Icons.Rounded.Event),
-                        ),
-                        selectedIndex = tab,
-                        onSelect = { pullProgress = 0f; tab = it },
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AnimatedVisibility(
+                            visible = homeworkPull > 0.02f,
+                            enter = fadeIn(tween(120)),
+                            exit = fadeOut(tween(120)),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (homeworkPull >= 0.92f) "Отпустите — открою домашку" else "Потяните вверх сильнее",
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                        GlassTabBar(
+                            items = listOf(
+                                GlassTabItem("Дневник", Icons.Rounded.MenuBook),
+                                GlassTabItem("Расписание", Icons.Rounded.CalendarMonth),
+                                GlassTabItem("Оценки", Icons.Rounded.Grade),
+                                GlassTabItem("Цели", Icons.Rounded.Flag),
+                                GlassTabItem("События", Icons.Rounded.Event),
+                            ),
+                            selectedIndex = tab,
+                            onSelect = { pullProgress = 0f; tab = it },
+                            modifier = Modifier.graphicsLayer {
+                                translationY = -homeworkPull * 22.dp.toPx()
+                            },
+                        )
+                    }
                 }
             }
 
@@ -283,6 +363,14 @@ class MainActivity : ComponentActivity() {
                     onBack = { settingsOpen = false },
                     onCheckUpdate = { checkForUpdates(showIfNone = true) },
                 )
+            }
+
+            AnimatedVisibility(
+                visible = homeworkOpen,
+                enter = screenEnter(),
+                exit = screenExit(),
+            ) {
+                HomeworkTomorrowScreen(onBack = { homeworkOpen = false })
             }
 
             AnimatedVisibility(

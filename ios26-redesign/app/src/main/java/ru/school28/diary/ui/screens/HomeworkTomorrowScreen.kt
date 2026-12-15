@@ -1,0 +1,464 @@
+package ru.school28.diary.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import ru.school28.diary.Haptics
+import ru.school28.diary.Prefs
+import ru.school28.diary.glass.Glass
+import ru.school28.diary.glass.GlassBadge
+import ru.school28.diary.glass.GlassButton
+import ru.school28.diary.glass.GlassButtonVariant
+import ru.school28.diary.glass.GlassCard
+import ru.school28.diary.glass.GlassEmptyState
+import ru.school28.diary.glass.GlassErrorState
+import ru.school28.diary.glass.GlassScreenScaffold
+import ru.school28.diary.glass.GlassSpinner
+import ru.school28.diary.glass.SectionLabel
+import ru.school28.diary.ui.HomeworkChecklist
+import ru.school28.diary.ui.HomeworkTomorrowStore
+import ru.school28.diary.ui.TomorrowHomeworkData
+import ru.school28.diary.ui.TomorrowHomeworkItem
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Экран «Домашка на завтра».
+ *
+ * Показывает все уроки завтрашнего расписания и последнюю домашку по каждому предмету
+ * за 60 дней. Поиск запускается только кнопкой «Выполнить обработку» (или сам,
+ * если в настройках включён «Автоматический сбор домашки» и результата на завтра ещё нет).
+ * Результат хранится до следующего дня.
+ */
+@Composable
+fun HomeworkTomorrowScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val colors = Glass.colors
+    val scope = rememberCoroutineScope()
+
+    var data by remember { mutableStateOf(HomeworkTomorrowStore.load(ctx)) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var doneVersion by remember { mutableIntStateOf(0) }
+
+    val tomorrowLabel = remember {
+        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+        SimpleDateFormat("EEEE, d MMMM", Locale("ru")).format(c.time)
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("ru")) else it.toString() }
+    }
+    val computedFmt = remember { SimpleDateFormat("HH:mm", Locale("ru")) }
+
+    fun runProcess() {
+        if (loading) return
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val result = HomeworkTomorrowStore.process(ctx)
+                HomeworkTomorrowStore.save(ctx, result)
+                data = result
+                Haptics.medium(ctx)
+            } catch (e: Exception) {
+                error = e.message ?: "Не удалось выполнить обработку"
+                Haptics.error(ctx)
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (data == null && Prefs.isHomeworkAuto(ctx)) {
+            runProcess()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        GlassScreenScaffold(
+            title = "Домашка на завтра",
+            subtitle = tomorrowLabel + (data?.className?.takeIf { it.isNotBlank() }?.let { " · класс $it" } ?: ""),
+            onBack = onBack,
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "process") {
+                    Column {
+                        GlassButton(
+                            text = if (loading) "Выполняю обработку…" else "Выполнить обработку",
+                            onClick = { runProcess() },
+                            modifier = Modifier.fillMaxWidth(),
+                            icon = Icons.Rounded.DoneAll,
+                            enabled = !loading,
+                            loading = loading,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (Prefs.isHomeworkAuto(ctx)) {
+                                "Автосбор включён: обработка запускается сама при открытии экрана"
+                            } else {
+                                "Берёт расписание на завтра и ищет последнюю домашку по каждому предмету за 60 дней"
+                            },
+                            color = colors.textTertiary,
+                            fontSize = 11.sp,
+                        )
+                    }
+                }
+
+                if (error != null) {
+                    item(key = "error") {
+                        GlassCard {
+                            GlassErrorState(message = error, onRetry = { runProcess() })
+                        }
+                    }
+                }
+
+                val current = data
+                when {
+                    loading && current == null -> {
+                        item(key = "loading") {
+                            GlassCard {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    GlassSpinner()
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = "Ищу домашки за последние ${HomeworkTomorrowStore.SEARCH_DAYS} дней…",
+                                        color = colors.textSecondary,
+                                        fontSize = 13.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    current == null && !loading && error == null -> {
+                        item(key = "empty") {
+                            GlassCard {
+                                GlassEmptyState(
+                                    icon = Icons.Rounded.MenuBook,
+                                    title = "Обработка ещё не запускалась",
+                                    message = "Нажмите «Выполнить обработку» — приложение возьмёт расписание на завтра и найдёт последнюю домашку по каждому предмету за последние 60 дней.",
+                                )
+                            }
+                        }
+                    }
+
+                    current != null && (current.noLessons || current.items.isEmpty()) -> {
+                        item(key = "noLessons") {
+                            GlassCard {
+                                GlassEmptyState(
+                                    icon = Icons.Rounded.EventBusy,
+                                    title = "На завтра уроков нет",
+                                    message = "В расписании на завтра пусто — домашка не задана.",
+                                )
+                            }
+                        }
+                    }
+
+                    current != null -> {
+                        val foundCount = current.items.count { it.found }
+                        item(key = "stats") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GlassBadge("$foundCount из ${current.items.size} с домашкой", tint = colors.accent)
+                                Spacer(Modifier.weight(1f))
+                                if (current.computedAt > 0L) {
+                                    Text(
+                                        text = "обработано в " + computedFmt.format(Date(current.computedAt)),
+                                        color = colors.textTertiary,
+                                        fontSize = 10.sp,
+                                    )
+                                }
+                            }
+                        }
+                        item(key = "label") {
+                            SectionLabel("Уроки на завтра")
+                        }
+                        items(
+                            current.items,
+                            key = { "${it.lessonNumber}_${it.subject}" },
+                        ) { item ->
+                            TomorrowLessonCard(
+                                item = item,
+                                doneVersion = doneVersion,
+                                onToggleDone = { doneVersion++ },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "exit") {
+                    Spacer(Modifier.height(2.dp))
+                    GlassButton(
+                        text = "Выйти из этого режима",
+                        onClick = onBack,
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = GlassButtonVariant.Tinted,
+                        icon = Icons.Rounded.Logout,
+                    )
+                }
+            }
+        }
+        AnimatedOpenFrame(Modifier.matchParentSize())
+    }
+}
+
+@Composable
+private fun TomorrowLessonCard(
+    item: TomorrowHomeworkItem,
+    doneVersion: Int,
+    onToggleDone: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val colors = Glass.colors
+    val key = item.sourceKey
+    val done = remember(key, doneVersion) {
+        if (key != null) HomeworkChecklist.isDone(ctx, key) else false
+    }
+    val givenFmt = remember { SimpleDateFormat("d MMMM", Locale("ru")) }
+
+    GlassCard(elevated = false, contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(
+                        if (item.found) colors.accent.copy(alpha = 0.16f)
+                        else colors.textTertiary.copy(alpha = 0.1f)
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = item.lessonNumber.toString(),
+                    color = if (item.found) colors.accent else colors.textSecondary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = item.subject,
+                        color = colors.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (item.start != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = listOfNotNull(item.start, item.end).joinToString("–"),
+                            color = colors.textTertiary,
+                            fontSize = 10.sp,
+                        )
+                    }
+                }
+                val meta = listOfNotNull(
+                    item.teacher?.takeIf { it.isNotBlank() },
+                    item.room?.takeIf { it.isNotBlank() }?.let { "каб. $it" },
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        text = meta,
+                        color = colors.textSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                if (item.found) {
+                    Text(
+                        text = item.homework,
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    if (item.givenDateMillis > 0L) {
+                        Text(
+                            text = "задано " + givenFmt.format(Date(item.givenDateMillis)),
+                            color = colors.textTertiary,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "нет задания",
+                        color = colors.textTertiary,
+                        fontSize = 12.sp,
+                        fontStyle = FontStyle.Italic,
+                    )
+                }
+            }
+            if (item.found && key != null) {
+                Spacer(Modifier.width(8.dp))
+                HomeworkDoneCheck(checked = done) {
+                    HomeworkChecklist.toggleKey(ctx, key)
+                    onToggleDone()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeworkDoneCheck(checked: Boolean, onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    val colors = Glass.colors
+    val scale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0.92f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
+        label = "hwCheckScale",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (checked) colors.accent.copy(alpha = 0.18f) else colors.textTertiary.copy(alpha = 0.08f),
+        animationSpec = tween(220),
+        label = "hwCheckBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (checked) colors.accent else colors.textTertiary.copy(alpha = 0.55f),
+        animationSpec = tween(220),
+        label = "hwCheckFg",
+    )
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(bg)
+            .clickable {
+                Haptics.medium(ctx)
+                onToggle()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = if (checked) "Домашка сделана" else "Отметить домашку",
+            tint = fg,
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+        )
+    }
+}
+
+/**
+ * Красивый светящийся контур вокруг экрана при открытии: бегущий блик
+ * по периметру и мягкое свечение, которые гаснут через пару секунд.
+ */
+@Composable
+private fun AnimatedOpenFrame(modifier: Modifier = Modifier) {
+    val colors = Glass.colors
+    val sweep = remember { Animatable(0f) }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        launch { sweep.animateTo(1f, animationSpec = tween(2200, easing = LinearEasing)) }
+        delay(1900)
+        alpha.animateTo(0f, animationSpec = tween(500))
+    }
+    Canvas(modifier) {
+        val a = alpha.value
+        if (a <= 0.01f) return@Canvas
+        val w = size.width
+        val h = size.height
+        val inset = 4.dp.toPx()
+        val stroke = 4.dp.toPx()
+        val radius = CornerRadius(34.dp.toPx(), 34.dp.toPx())
+        val p = sweep.value
+        val brush = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                colors.accent,
+                colors.accentSecondary,
+                colors.success,
+                Color.Transparent,
+            ),
+            start = Offset(-w + p * (w * 2.4f), 0f),
+            end = Offset(p * (w * 2.4f), h),
+        )
+        drawRoundRect(
+            color = colors.accent.copy(alpha = 0.22f),
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, h - inset * 2),
+            cornerRadius = radius,
+            style = Stroke(width = stroke * 2.2f),
+            alpha = 0.22f * a,
+        )
+        drawRoundRect(
+            brush = brush,
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2, h - inset * 2),
+            cornerRadius = radius,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            alpha = a,
+        )
+    }
+}

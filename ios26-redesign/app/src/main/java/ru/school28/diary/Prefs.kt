@@ -38,6 +38,8 @@ object Prefs {
     const val KEY_CHECK_UPDATES = "check_updates"
     const val KEY_APP_LOCK = "app_lock"
     const val KEY_HAPTICS = "haptics"
+    const val KEY_HOMEWORK_TOMORROW = "homework_tomorrow_json"
+    const val KEY_HOMEWORK_AUTO = "homework_auto"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -57,6 +59,24 @@ object Prefs {
     }
 
     fun isHapticsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_HAPTICS, true)
+
+    /** Сохранённый результат «Выполнить обработку» для домашки на завтра. */
+    fun getHomeworkTomorrow(context: Context): String? =
+        prefs(context).getString(KEY_HOMEWORK_TOMORROW, null)
+
+    fun setHomeworkTomorrow(context: Context, json: String?) {
+        val editor = prefs(context).edit()
+        if (json == null) editor.remove(KEY_HOMEWORK_TOMORROW) else editor.putString(KEY_HOMEWORK_TOMORROW, json)
+        editor.apply()
+    }
+
+    /** Автоматический сбор домашки на завтра при открытии экрана. */
+    fun isHomeworkAuto(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HOMEWORK_AUTO, false)
+
+    fun setHomeworkAuto(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HOMEWORK_AUTO, enabled).apply()
+    }
 
     fun setHaptics(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HAPTICS, enabled).apply()
