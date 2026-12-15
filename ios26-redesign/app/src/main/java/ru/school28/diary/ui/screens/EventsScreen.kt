@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,9 +63,13 @@ import ru.school28.diary.glass.GlassIconButton
 import ru.school28.diary.glass.GlassLargeHeader
 import ru.school28.diary.glass.GlassSkeletonCard
 import ru.school28.diary.glass.StaggeredAppear
+import ru.school28.diary.glass.rememberPullRefreshConnection
 
 @Composable
-fun EventsScreen(activity: MainActivity?) {
+fun EventsScreen(
+    activity: MainActivity?,
+    onPull: (Float) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val colors = Glass.colors
     val scope = rememberCoroutineScope()
@@ -89,8 +95,17 @@ fun EventsScreen(activity: MainActivity?) {
 
     LaunchedEffect(Unit) { load() }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -98,14 +113,6 @@ fun EventsScreen(activity: MainActivity?) {
             GlassLargeHeader(
                 title = "События",
                 subtitle = if (events.isEmpty()) "Афиша школы" else "${events.size} событий",
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Обновить",
-                        onClick = { load() },
-                        size = 42.dp,
-                    )
-                },
             )
         }
 

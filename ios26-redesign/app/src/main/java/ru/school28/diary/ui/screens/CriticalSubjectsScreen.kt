@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +48,7 @@ import ru.school28.diary.glass.GlassScreenScaffold
 import ru.school28.diary.glass.GlassSpinner
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.StaggeredAppear
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.CriticalSubject
 import ru.school28.diary.ui.CriticalSubjects
 
@@ -61,6 +64,7 @@ fun CriticalSubjectsScreen(
     val seenAppear = remember { mutableSetOf<Any>() }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableStateOf(0) }
+    var pullProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     LaunchedEffect(refresh) {
         loading = true
@@ -89,10 +93,19 @@ fun CriticalSubjectsScreen(
     val critical = remember(subjects) { CriticalSubjects.find(subjects) }
     val byId = remember(subjects) { subjects.associateBy { it.subjectId } }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = { pullProgress = it },
+        onRefresh = { refresh++ },
+    )
+
     GlassScreenScaffold(
         title = "Критические предметы",
         subtitle = if (critical.isEmpty()) "Всё под контролем" else "${critical.size} требуют внимания",
         onBack = onBack,
+        pullProgress = pullProgress,
     ) {
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -100,7 +113,8 @@ fun CriticalSubjectsScreen(
             }
 
             error != null -> LazyColumn(
-                Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
                 contentPadding = PaddingValues(16.dp),
             ) {
                 item {
@@ -109,7 +123,8 @@ fun CriticalSubjectsScreen(
             }
 
             critical.isEmpty() -> LazyColumn(
-                Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
                 contentPadding = PaddingValues(16.dp),
             ) {
                 item {
@@ -126,7 +141,8 @@ fun CriticalSubjectsScreen(
             }
 
             else -> LazyColumn(
-                Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {

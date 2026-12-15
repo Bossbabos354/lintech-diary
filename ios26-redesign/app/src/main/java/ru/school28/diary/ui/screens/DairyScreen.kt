@@ -90,6 +90,7 @@ import ru.school28.diary.glass.GlassSurface
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.MarkBadge
 import ru.school28.diary.glass.StaggeredAppear
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.HomeworkChecklist
 import ru.school28.diary.widgets.WidgetSync
 import java.text.SimpleDateFormat
@@ -180,64 +181,13 @@ fun DairyScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    // Протяжка вниз в начале списка: 0 — свёрнуто, 1 — запуск обновления.
-    var pull by remember { mutableFloatStateOf(0f) }
-    var refreshRequested by remember { mutableStateOf(false) }
-    val pullStepPx = with(LocalDensity.current) { 120.dp.toPx() }
-    val onPullState = rememberUpdatedState(onPull)
-
-    fun setPull(value: Float) {
-        pull = value.coerceIn(0f, 1f)
-        onPullState.value(pull)
-    }
-
-    val pullConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.Drag || loading) return Offset.Zero
-                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                    return Offset.Zero
-                }
-                if (available.y <= 0f) return Offset.Zero
-                setPull(pull + available.y / pullStepPx)
-                return Offset(0f, available.y)
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (source != NestedScrollSource.Drag || pull <= 0f) return Offset.Zero
-                if (available.y >= 0f) return Offset.Zero
-                setPull(pull + available.y / pullStepPx)
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pull > 0f) {
-                    if (pull >= 0.95f) {
-                        setPull(1f)
-                        refreshRequested = true
-                    } else {
-                        setPull(0f)
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-
-    LaunchedEffect(refreshRequested) {
-        if (!refreshRequested) return@LaunchedEffect
-        load {
-            scope.launch {
-                delay(200)
-                setPull(0f)
-            }
-        }
-        refreshRequested = false
-    }
+    // Протяжка вниз в начале списка — как на всех экранах (общий helper).
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
 
     val grouped = remember(entries) {
         entries.groupBy { dayKeyOf(it.date) }.toSortedMap()

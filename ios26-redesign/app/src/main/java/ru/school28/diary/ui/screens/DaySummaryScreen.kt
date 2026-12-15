@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +63,7 @@ import ru.school28.diary.glass.GlassSpinner
 import ru.school28.diary.glass.GlassSpinner
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.MarkBadge
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.glass.SectionLabel
 import ru.school28.diary.ui.HomeworkChecklist
 import java.text.SimpleDateFormat
@@ -81,8 +84,10 @@ fun DaySummaryScreen(
     var entries by remember { mutableStateOf<List<DairyEntry>>(emptyList()) }
     var dateLabel by remember { mutableStateOf("") }
     var doneVersion by remember { mutableIntStateOf(0) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var pullProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         loading = true
         error = null
         try {
@@ -146,10 +151,19 @@ fun DaySummaryScreen(
         else -> colors.danger
     }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = { pullProgress = it },
+        onRefresh = { refreshKey++ },
+    )
+
     GlassScreenScaffold(
         title = "Итоги дня",
         subtitle = dateLabel.ifBlank { "Сегодня" },
         onBack = onBack,
+        pullProgress = pullProgress,
     ) {
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -157,7 +171,8 @@ fun DaySummaryScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

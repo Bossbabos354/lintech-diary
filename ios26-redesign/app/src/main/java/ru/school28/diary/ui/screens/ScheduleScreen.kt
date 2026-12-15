@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -45,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +69,7 @@ import ru.school28.diary.glass.GlassIconButton
 import ru.school28.diary.glass.GlassLargeHeader
 import ru.school28.diary.glass.GlassSegmented
 import ru.school28.diary.glass.GlassSkeletonCard
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.widgets.WidgetSync
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -95,7 +98,10 @@ private fun scheduleTodayKey(): String = when (Calendar.getInstance().get(Calend
 }
 
 @Composable
-fun ScheduleScreen(activity: MainActivity?) {
+fun ScheduleScreen(
+    activity: MainActivity?,
+    onPull: (Float) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val colors = Glass.colors
     val scope = rememberCoroutineScope()
@@ -130,26 +136,27 @@ fun ScheduleScreen(activity: MainActivity?) {
 
     LaunchedEffect(Unit) { load() }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
+
     val timeSdf = remember { SimpleDateFormat("HH:mm", Locale("ru")) }
     val selectedIndex = SCHEDULE_DAYS.indexOfFirst { it.key == dayKey }.coerceAtLeast(0)
     val selectedDay = SCHEDULE_DAYS[selectedIndex]
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
     ) {
         item(key = "header") {
             GlassLargeHeader(
                 title = "Расписание",
                 subtitle = if (className == null) "Класс не выбран" else "Класс $className · ${selectedDay.full}",
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Обновить",
-                        onClick = { load() },
-                        size = 42.dp,
-                    )
-                },
             )
         }
 

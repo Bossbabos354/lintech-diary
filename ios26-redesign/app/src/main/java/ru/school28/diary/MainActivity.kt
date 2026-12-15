@@ -207,12 +207,16 @@ class MainActivity : ComponentActivity() {
                                     focusVersion = focusVersion,
                                     onFocusConsumed = { focusEntry = null },
                                 )
-                                1 -> ScheduleScreen(this@MainActivity)
+                                1 -> ScheduleScreen(
+                                    activity = this@MainActivity,
+                                    onPull = { pullProgress = it },
+                                )
                                 2 -> MarksScreen(
                                     activity = this@MainActivity,
                                     onSubjectClick = { marksSubject = it },
                                     onOpenWeekly = { showWeekly = true },
                                     onOpenDay = { showDay = true },
+                                    onPull = { pullProgress = it },
                                 )
                                 3 -> GoalsScreen(
                                     activity = this@MainActivity,
@@ -222,8 +226,12 @@ class MainActivity : ComponentActivity() {
                                         goalSubject = subject
                                     },
                                     onOpenCritical = { showCritical = true },
+                                    onPull = { pullProgress = it },
                                 )
-                                else -> EventsScreen(this@MainActivity)
+                                else -> EventsScreen(
+                                    activity = this@MainActivity,
+                                    onPull = { pullProgress = it },
+                                )
                             }
                         }
                     }
@@ -260,7 +268,7 @@ class MainActivity : ComponentActivity() {
                             GlassTabItem("События", Icons.Rounded.Event),
                         ),
                         selectedIndex = tab,
-                        onSelect = { tab = it },
+                        onSelect = { pullProgress = 0f; tab = it },
                     )
                 }
             }

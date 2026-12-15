@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +61,7 @@ import ru.school28.diary.glass.GlassErrorState
 import ru.school28.diary.glass.GlassIconBubble
 import ru.school28.diary.glass.GlassIconButton
 import ru.school28.diary.glass.GlassLargeHeader
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.glass.GlassProgressBar
 import ru.school28.diary.glass.GlassProgressRing
 import ru.school28.diary.glass.GlassSkeletonCard
@@ -77,6 +80,7 @@ fun GoalsScreen(
     refreshKey: Int,
     onGoalClick: (SubjectMarks, String) -> Unit,
     onOpenCritical: () -> Unit = {},
+    onPull: (Float) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -119,8 +123,17 @@ fun GoalsScreen(
     val byId = remember(subjects) { subjects.associateBy { it.subjectId } }
     val critical = remember(subjects) { CriticalSubjects.find(subjects) }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { localRefresh++ },
+    )
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -128,14 +141,6 @@ fun GoalsScreen(
             GlassLargeHeader(
                 title = "Цели",
                 subtitle = if (goals.isEmpty()) "Личные цели по предметам" else "${goals.size} целей · следи за прогрессом",
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Обновить",
-                        onClick = { localRefresh++ },
-                        size = 42.dp,
-                    )
-                },
             )
         }
 

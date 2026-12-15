@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -420,6 +421,7 @@ fun GlassScreenScaffold(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null,
+    pullProgress: Float = 0f,
     content: @Composable () -> Unit,
 ) {
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
@@ -431,6 +433,15 @@ fun GlassScreenScaffold(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
+            // Полоса с логотипом при протяжке вниз — как в дневнике.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(96.dp * pullProgress)
+                    .clipToBounds()
+            ) {
+                PullWordmark(progress = pullProgress, modifier = Modifier.fillMaxSize())
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
