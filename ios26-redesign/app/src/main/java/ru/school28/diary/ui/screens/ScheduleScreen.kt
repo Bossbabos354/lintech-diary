@@ -5,7 +5,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -219,7 +225,7 @@ fun ScheduleScreen(activity: MainActivity?) {
                             AnimatedContent(
                                 targetState = dayKey,
                                 transitionSpec = {
-                                    (slideInVertically(tween(300)) { it / 8 } + fadeIn(tween(220)))
+                                    (slideInVertically(spring(dampingRatio = 0.84f, stiffness = 340f)) { it / 6 } + fadeIn(tween(220)) + scaleIn(tween(280), initialScale = 0.97f))
                                         .togetherWith(slideOutVertically(tween(200)) { -it / 10 } + fadeOut(tween(140)))
                                 },
                                 label = "dayContent",
@@ -281,11 +287,21 @@ private fun LessonRow(
     isNow: Boolean,
 ) {
     val colors = Glass.colors
+    val nowPulse = if (isNow) {
+        val transition = rememberInfiniteTransition(label = "nowPulse")
+        val value by transition.animateFloat(
+            initialValue = 0.06f,
+            targetValue = 0.16f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "nowAlpha",
+        )
+        value
+    } else 0f
     Row(
         Modifier
             .fillMaxWidth()
             .then(
-                if (isNow) Modifier.background(colors.accent.copy(alpha = 0.09f)) else Modifier
+                if (isNow) Modifier.background(colors.accent.copy(alpha = nowPulse)) else Modifier
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

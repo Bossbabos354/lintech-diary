@@ -1,7 +1,12 @@
 package ru.school28.diary.glass
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -35,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -379,9 +385,30 @@ fun StaggeredAppear(
     seen: MutableSet<Any>? = null,
     content: @Composable () -> Unit,
 ) {
-    // Анимации появления отключены: интерфейс прогружается сразу,
-    // и при прокрутке карточки не «всплывают» повторно.
-    Box(modifier) {
+    // Каждая карточка всплывает один раз: после показа ключ попадает в [seen],
+    // поэтому при прокрутке туда-обратно эффект не повторяется.
+    val key: Any = appearKey ?: index
+    val alreadySeen = seen != null && seen.contains(key)
+    val progress = remember(key) { Animatable(if (alreadySeen) 1f else 0f) }
+    LaunchedEffect(key) {
+        if (alreadySeen) return@LaunchedEffect
+        delay((index.coerceIn(0, 8) * 45).toLong())
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = 340f),
+        )
+        seen?.add(key)
+    }
+    Box(
+        modifier.graphicsLayer {
+            val p = progress.value
+            alpha = p.coerceIn(0f, 1f)
+            translationY = (1f - p) * 26.dp.toPx()
+            val s = 0.95f + 0.05f * p
+            scaleX = s
+            scaleY = s
+        }
+    ) {
         content()
     }
 }
@@ -451,12 +478,27 @@ fun GlassSkeletonCard(
     height: Dp = 108.dp,
 ) {
     val colors = Glass.colors
+    val shimmer = rememberInfiniteTransition(label = "skeletonShimmer")
+    val shift by shimmer.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 1300, easing = LinearEasing)),
+        label = "skeletonShift",
+    )
+    val base = colors.skeleton.copy(alpha = 0.4f)
+    val shine = colors.textTertiary.copy(alpha = 0.22f)
     Column(
         modifier
             .fillMaxWidth()
             .height(height)
             .clip(GlassShape.card)
-            .background(colors.skeleton.copy(alpha = 0.4f))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(base, shine, base),
+                    start = Offset(shift * 520f, 0f),
+                    end = Offset(shift * 520f + 260f, 180f),
+                )
+            )
             .padding(16.dp),
         verticalArrangement = Arrangement.Center,
     ) {

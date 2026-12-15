@@ -76,6 +76,7 @@ import ru.school28.diary.Prefs
 import ru.school28.diary.api.ApiClient
 import ru.school28.diary.api.DairyEntry
 import ru.school28.diary.glass.AnimatedNumberText
+import ru.school28.diary.glass.ConfettiBurst
 import ru.school28.diary.glass.Glass
 import ru.school28.diary.glass.GlassBadge
 import ru.school28.diary.glass.GlassCard
@@ -120,6 +121,7 @@ fun DairyScreen(
     var weekOffset by remember { mutableIntStateOf(0) }
     var weekLabel by remember { mutableStateOf("") }
     var offlineAt by remember { mutableStateOf<Long?>(null) }
+    var confettiTrigger by remember { mutableIntStateOf(0) }
 
     val daySdf = remember { SimpleDateFormat("EEEE, d MMMM", Locale("ru")) }
     val shortSdf = remember { SimpleDateFormat("d MMM", Locale("ru")) }
@@ -256,12 +258,13 @@ fun DairyScreen(
         onFocusConsumed()
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         item(key = "header") {
             GlassLargeHeader(
                 title = "Дневник",
@@ -341,12 +344,15 @@ fun DairyScreen(
                                 onToggleDone = { doneVersion++ },
                                 onLessonClick = onLessonClick,
                                 highlightKey = highlightKey,
+                                onAllHomeworkDone = { confettiTrigger++ },
                             )
                         }
                     }
                 }
             }
         }
+        }
+        ConfettiBurst(trigger = confettiTrigger, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -416,6 +422,7 @@ private fun DaySection(
     onToggleDone: () -> Unit,
     onLessonClick: (DairyEntry) -> Unit,
     highlightKey: String?,
+    onAllHomeworkDone: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -423,6 +430,12 @@ private fun DaySection(
     val first = dayEntries.first().date
     val hwTotal = dayEntries.count { it.homework.isNotBlank() }
     val hwDone = remember(dayEntries, doneVersion) { HomeworkChecklist.doneCount(ctx, dayEntries) }
+    var wasAllDone by remember(dayEntries) { mutableStateOf(hwTotal > 0 && hwDone == hwTotal) }
+    LaunchedEffect(hwDone, hwTotal) {
+        val allDone = hwTotal > 0 && hwDone == hwTotal
+        if (allDone && !wasAllDone) onAllHomeworkDone()
+        wasAllDone = allDone
+    }
     val isToday = remember(first) {
         val a = Calendar.getInstance()
         val b = Calendar.getInstance().apply { time = first }

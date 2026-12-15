@@ -13,6 +13,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -182,16 +183,16 @@ class MainActivity : ComponentActivity() {
                             val direction = if (targetState > initialState) 1 else -1
                             (
                                 slideInHorizontally(
-                                    tween(330, easing = FastOutSlowInEasing)
+                                    spring(dampingRatio = 0.84f, stiffness = 320f)
                                 ) { it / 6 * direction } +
                                     fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                    scaleIn(tween(330, easing = FastOutSlowInEasing), initialScale = 0.975f)
+                                    scaleIn(spring(dampingRatio = 0.84f, stiffness = 320f), initialScale = 0.97f)
                                 ).togetherWith(
                                 slideOutHorizontally(
-                                    tween(240, easing = FastOutLinearInEasing)
+                                    spring(dampingRatio = 0.92f, stiffness = 420f)
                                 ) { -it / 9 * direction } +
                                     fadeOut(tween(170, easing = FastOutLinearInEasing)) +
-                                    scaleOut(tween(240, easing = FastOutLinearInEasing), targetScale = 0.99f)
+                                    scaleOut(tween(240, easing = FastOutLinearInEasing), targetScale = 0.985f)
                             )
                         },
                         label = "tab",
@@ -429,12 +430,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Единый вход экрана: мягкий слайд справа и проявление. */
+/** Единый вход экрана: пружинный слайд справа, лёгкий масштаб и проявление. */
 private fun screenEnter(): EnterTransition =
-    slideInHorizontally(tween(330, easing = FastOutSlowInEasing)) { it } +
-        fadeIn(tween(220, easing = FastOutSlowInEasing))
+    slideInHorizontally(spring(dampingRatio = 0.86f, stiffness = 320f)) { it / 3 } +
+        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+        scaleIn(tween(340, easing = FastOutSlowInEasing), initialScale = 0.94f)
 
-/** Выход экрана: короткий слайд и затухание. */
+/** Выход экрана: короткий слайд, сжатие и затухание. */
 private fun screenExit(): ExitTransition =
-    slideOutHorizontally(tween(260, easing = FastOutLinearInEasing)) { it / 4 } +
-        fadeOut(tween(170, easing = FastOutLinearInEasing))
+    slideOutHorizontally(spring(dampingRatio = 0.92f, stiffness = 380f)) { it / 4 } +
+        fadeOut(tween(170, easing = FastOutLinearInEasing)) +
+        scaleOut(tween(240, easing = FastOutLinearInEasing), targetScale = 0.97f)
