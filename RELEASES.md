@@ -17,6 +17,7 @@
 | 3.1.2 | Android 3.1.2 — скрытые уроки | тег `v3.1.2` | APK `SchoolDiary-3.1.2.apk` |
 | 3.1.3 | Android 3.1.3 — анимации | тег `v3.1.3` | APK `SchoolDiary-3.1.3.apk` |
 | 3.2 | Android 3.2 — домашка на завтра | тег `v3.2` | APK `SchoolDiary-3.2.apk` |
+| 3.2.1 | Android 3.2.1 — ИИ-сбор домашки | тег `v3.2.1` | APK `SchoolDiary-3.2.1.apk` |
 
 ## Как выбрать файл
 

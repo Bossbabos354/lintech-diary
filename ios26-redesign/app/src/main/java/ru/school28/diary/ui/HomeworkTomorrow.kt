@@ -86,6 +86,11 @@ object HomeworkTomorrowStore {
         Prefs.setHomeworkTomorrow(ctx, gson.toJson(data))
     }
 
+    /** Удаляет сохранённый результат обработки (выход из режима). */
+    fun clear(ctx: Context) {
+        Prefs.setHomeworkTomorrow(ctx, null)
+    }
+
     private fun normalizeSubject(raw: String): String =
         raw.lowercase(Locale("ru"))
             .replace('ё', 'е')
