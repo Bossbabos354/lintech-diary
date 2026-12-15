@@ -111,7 +111,7 @@ body.admin {
 .auth-panel input { margin-bottom: 10px; }
 
 /* ---------- раскладка редактора ---------- */
-.adm-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; align-items: start; }
+.adm-layout { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 18px; align-items: start; }
 .adm-side { position: sticky; top: 80px; display: flex; flex-direction: column; gap: 14px; max-height: calc(100vh - 100px); overflow: auto; padding-right: 2px; }
 .side-card {
   background: var(--bg-raised); border: 1px solid var(--line); border-radius: 20px; padding: 14px;
@@ -143,11 +143,13 @@ body.admin {
   font-size: 12.5px; font-weight: 650; color: var(--muted); cursor: pointer;
 }
 .bells-switch button.on { background: var(--bg-raised); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
-.bell-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
-.bell-row input { padding: 7px 6px; font-size: 13px; border-radius: 9px; text-align: center; min-width: 0; width: 100%; }
+.bell-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 5px; align-items: center; margin-bottom: 6px; }
+.bell-row input { padding: 7px 4px; font-size: 13px; border-radius: 9px; text-align: center; min-width: 0; width: 100%; }
+.bell-row input[type="time"] { padding-left: 6px; padding-right: 2px; }
+.bell-row input[type="time"]::-webkit-calendar-picker-indicator { opacity: .55; }
 .bell-row input[type="number"] { padding: 7px 2px; font-weight: 700; }
 .bell-row .del {
-  width: 30px; height: 30px; border-radius: 9px; border: 0; background: transparent; color: var(--faint);
+  width: 28px; height: 28px; border-radius: 9px; border: 0; background: transparent; color: var(--faint);
   cursor: pointer; font-size: 14px; line-height: 1; display: grid; place-items: center;
 }
 .bell-row .del:hover { background: rgba(255, 90, 90, .12); color: var(--danger); }
