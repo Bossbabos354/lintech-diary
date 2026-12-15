@@ -1,9 +1,9 @@
 /* ЛинТех 28 — офлайн-оболочка. Сеть в приоритете: обновления приходят сразу,
    кэш остаётся только запасным вариантом без связи. */
-const CACHE = 'lt28-shell-v10';
+const CACHE = 'lt28-shell-v11';
 const SHELL = [
   './', './index.html', './css/app.css?v=8', './js/store.js?v=4', './js/api.js?v=3',
-  './js/fx.js?v=2', './js/ui.js?v=10', './manifest.json',
+  './js/fx.js?v=2', './js/ui.js?v=11', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
 
