@@ -2,8 +2,13 @@ package ru.school28.diary.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -55,9 +60,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.school28.diary.Haptics
 import ru.school28.diary.Prefs
@@ -98,6 +106,24 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var doneVersion by remember { mutableIntStateOf(0) }
+    var stageIndex by remember { mutableIntStateOf(0) }
+
+    val aiStages = remember {
+        listOf(
+            "Запускаю ИИ-анализ…",
+            "Читаю расписание на завтра…",
+            "Изучаю дневник за последние ${HomeworkTomorrowStore.SEARCH_DAYS} дней…",
+            "Сопоставляю предметы и задания…",
+            "Собираю домашку в список…",
+        )
+    }
+    // Немного «делаем вид»: ИИ-поиск занимает хотя бы пару секунд, чтобы было видно анимацию.
+    val minAiDurationMs = 5200L
+
+    val exitMode: () -> Unit = {
+        HomeworkTomorrowStore.clear(ctx)
+        onBack()
+    }
 
     val tomorrowLabel = remember {
         val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
@@ -108,18 +134,38 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
 
     fun runProcess() {
         if (loading) return
+        loading = true
+        error = null
+        stageIndex = 0
+        Haptics.medium(ctx)
         scope.launch {
-            loading = true
-            error = null
+            val started = System.currentTimeMillis()
+            val stageJob = launch {
+                var i = 0
+                while (isActive) {
+                    delay(950)
+                    if (i < aiStages.lastIndex) {
+                        i++
+                        stageIndex = i
+                    }
+                }
+            }
             try {
                 val result = HomeworkTomorrowStore.process(ctx)
+                val elapsed = System.currentTimeMillis() - started
+                if (elapsed < minAiDurationMs) delay(minAiDurationMs - elapsed)
                 HomeworkTomorrowStore.save(ctx, result)
                 data = result
                 Haptics.medium(ctx)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                val elapsed = System.currentTimeMillis() - started
+                if (elapsed < minAiDurationMs) delay(minAiDurationMs - elapsed)
                 error = e.message ?: "Не удалось выполнить обработку"
                 Haptics.error(ctx)
             } finally {
+                stageJob.cancel()
                 loading = false
             }
         }
@@ -145,7 +191,7 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
                 item(key = "process") {
                     Column {
                         GlassButton(
-                            text = if (loading) "Выполняю обработку…" else "Выполнить обработку",
+                            text = if (loading) "ИИ собирает домашку…" else "Выполнить обработку",
                             onClick = { runProcess() },
                             modifier = Modifier.fillMaxWidth(),
                             icon = Icons.Rounded.DoneAll,
@@ -157,7 +203,7 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
                             text = if (Prefs.isHomeworkAuto(ctx)) {
                                 "Автосбор включён: обработка запускается сама при открытии экрана"
                             } else {
-                                "Берёт расписание на завтра и ищет последнюю домашку по каждому предмету за 60 дней"
+                                "ИИ берёт расписание на завтра и ищет последнюю домашку по каждому предмету за 60 дней"
                             },
                             color = colors.textTertiary,
                             fontSize = 11.sp,
@@ -175,27 +221,17 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
 
                 val current = data
                 when {
-                    loading && current == null -> {
+                    loading -> {
                         item(key = "loading") {
-                            GlassCard {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                ) {
-                                    GlassSpinner()
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = "Ищу домашки за последние ${HomeworkTomorrowStore.SEARCH_DAYS} дней…",
-                                        color = colors.textSecondary,
-                                        fontSize = 13.sp,
-                                    )
-                                }
-                            }
+                            AiSearchCard(
+                                stageIndex = stageIndex,
+                                totalStages = aiStages.size,
+                                stageText = aiStages[stageIndex.coerceIn(0, aiStages.lastIndex)],
+                            )
                         }
                     }
 
-                    current == null && !loading && error == null -> {
+                    current == null && error == null -> {
                         item(key = "empty") {
                             GlassCard {
                                 GlassEmptyState(
@@ -254,15 +290,22 @@ fun HomeworkTomorrowScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(2.dp))
                     GlassButton(
                         text = "Выйти из этого режима",
-                        onClick = onBack,
+                        onClick = exitMode,
                         modifier = Modifier.fillMaxWidth(),
                         variant = GlassButtonVariant.Tinted,
                         icon = Icons.Rounded.Logout,
+                    )
+                    Text(
+                        text = "Выход из режима удаляет результат обработки",
+                        color = colors.textTertiary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             }
         }
         AnimatedOpenFrame(Modifier.matchParentSize())
+        if (loading) AiEdgeGlow(Modifier.matchParentSize())
     }
 }
 
@@ -459,6 +502,149 @@ private fun AnimatedOpenFrame(modifier: Modifier = Modifier) {
             cornerRadius = radius,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
             alpha = a,
+        )
+    }
+}
+
+
+/** Карточка «ИИ собирает домашку» на время поиска: стадии, прогресс. */
+@Composable
+private fun AiSearchCard(stageIndex: Int, totalStages: Int, stageText: String) {
+    val colors = Glass.colors
+    val progress by animateFloatAsState(
+        targetValue = ((stageIndex + 1).toFloat() / totalStages.coerceAtLeast(1)).coerceIn(0.08f, 1f),
+        animationSpec = tween(500),
+        label = "aiProgress",
+    )
+    GlassCard(tint = colors.accent, contentPadding = PaddingValues(18.dp)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            GlassBadge("ИИ-сбор домашки", tint = colors.accent)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "ИИ собирает домашку",
+                color = colors.text,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.3).sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stageText,
+                color = colors.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(colors.textTertiary.copy(alpha = 0.16f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(progress)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(colors.accent, colors.accentSecondary, colors.success),
+                            )
+                        ),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Анализирую расписание и дневник — это займёт пару секунд",
+                color = colors.textTertiary,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
+ * Свечение по краям экрана во время ИИ-поиска (в духе Apple Intelligence):
+ * по периметру бегут два разноцветных блика в противоположных направлениях.
+ */
+@Composable
+private fun AiEdgeGlow(modifier: Modifier = Modifier) {
+    val colors = Glass.colors
+    val transition = rememberInfiniteTransition(label = "aiEdge")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "aiEdgePhase",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0.75f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "aiEdgePulse",
+    )
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val inset = 4.dp.toPx()
+        val stroke = 5.dp.toPx()
+        val radius = CornerRadius(34.dp.toPx(), 34.dp.toPx())
+        val rectSize = Size(w - inset * 2, h - inset * 2)
+        val topLeft = Offset(inset, inset)
+        val span = w * 2.2f
+        val start1 = Offset(-w + phase * span, 0f)
+        val end1 = Offset(-w + phase * span + w * 0.9f, h)
+        val brush1 = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                colors.accent,
+                colors.accentSecondary,
+                colors.success,
+                Color.Transparent,
+            ),
+            start = start1,
+            end = end1,
+        )
+        drawRoundRect(
+            brush = brush1,
+            topLeft = topLeft,
+            size = rectSize,
+            cornerRadius = radius,
+            style = Stroke(width = stroke * 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            alpha = 0.30f * pulse,
+        )
+        drawRoundRect(
+            brush = brush1,
+            topLeft = topLeft,
+            size = rectSize,
+            cornerRadius = radius,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            alpha = 0.95f * pulse,
+        )
+        val reverse = 1f - phase
+        val start2 = Offset(-w + reverse * span, h)
+        val end2 = Offset(-w + reverse * span + w * 0.9f, 0f)
+        val brush2 = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                colors.warning,
+                colors.accentSecondary,
+                colors.accent,
+                Color.Transparent,
+            ),
+            start = start2,
+            end = end2,
+        )
+        drawRoundRect(
+            brush = brush2,
+            topLeft = topLeft,
+            size = rectSize,
+            cornerRadius = radius,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            alpha = 0.85f * pulse,
         )
     }
 }
