@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>События | Админка ЛинТех 28</title>
+<meta name="robots" content="noindex, nofollow">
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem('lt28_admin_theme'); } catch (e) {}
+  var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,100..900;1,100..900&family=Inter:wght@100..900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin">
+<div class="admin-shell">
+
+  <header class="admin-bar">
+    <a class="bar-brand" href="tools.html">ЛинТех&nbsp;28</a>
+    <span class="bar-title">События</span>
+    <div class="bar-right">
+      <button class="bar-btn" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">Тёмная</button>
+      <span class="save-state" id="saveState">Загрузка…</span>
+      <a class="bar-btn" href="tools.html">Все инструменты</a>
+      <button class="bar-btn" id="logoutBtn" type="button">Выйти</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+
+    <div class="admin-head">
+      <div>
+        <h1>События</h1>
+        <p class="sub">Лента событий для вкладки «События» в дневнике и приложении. Сохраняется в <code>events.json</code>. Превью справа показывает, как карточку увидит ученик.</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn secondary" type="button" id="resetBtn">Сбросить</button>
+        <button class="btn primary" type="button" id="saveTop">Сохранить</button>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <!-- Вход -->
+    <div class="panel auth-panel" id="authCard" style="display:none">
+      <h2>Вход в админку</h2>
+      <label for="pw">Пароль администратора</label>
+      <input type="password" id="pw" placeholder="Пароль администратора" autocomplete="current-password">
+      <div class="hint" style="margin-top:10px">Один пароль на все инструменты: загрузку версий, статьи и расписание.</div>
+      <div class="btns">
+        <button class="btn primary" type="button" id="loginBtn" style="width:100%">Войти</button>
+      </div>
+    </div>
+
+    <div id="editor" style="display:none">
+      <div class="adm-layout">
+
+        <aside class="adm-side">
+          <div class="side-card">
+            <div class="side-title"><span>Лента событий</span><span class="count" id="evCount"></span></div>
+            <input type="text" id="evSearch" placeholder="Поиск по названию…" autocomplete="off">
+            <div class="ev-list" id="evList"></div>
+            <div class="btns" style="margin-top:12px">
+              <button class="btn primary" type="button" id="addEventBtn" style="width:100%">+ новое событие</button>
+            </div>
+          </div>
+          <div class="side-card">
+            <div class="side-title"><span>Подсказки</span></div>
+            <div class="hint">
+              <b>Краткий текст</b> — для карточки в ленте (1–2 предложения).<br><br>
+              <b>Полный HTML</b> — для страницы события: можно использовать <code>&lt;p&gt;</code>, <code>&lt;b&gt;</code>, <code>&lt;ul&gt;</code>.<br><br>
+              <b>Ссылка</b> — кнопка «Открыть →» в карточке.<br><br>
+              <b>Адрес (slug)</b> — латиница для ссылки на статью, заполняется из названия автоматически.
+            </div>
+          </div>
+        </aside>
+
+        <section class="adm-content">
+          <div class="panel" id="evPanel">
+            <div class="lesson-head">
+              <div>
+                <h2 id="evFormTitle">Событие</h2>
+                <div class="hint" id="evFormSub">Выберите событие слева или создайте новое.</div>
+              </div>
+              <div class="tools">
+                <button class="btn secondary" type="button" id="dupBtn">Дублировать</button>
+                <button class="btn danger" type="button" id="delBtn">Удалить</button>
+              </div>
+            </div>
+
+            <div id="evEmpty" class="empty-day">Выберите событие в списке слева или нажмите «+ новое событие».</div>
+
+            <div id="evBody" style="display:none">
+              <div class="ev-form">
+                <div class="ev-fields">
+                  <div class="ev-field">
+                    <label for="evTitle">Название</label>
+                    <input type="text" id="evTitle" placeholder="Например: Школьная олимпиада по математике">
+                  </div>
+                  <div class="ev-row">
+                    <div class="ev-field">
+                      <label for="evDate">Дата</label>
+                      <input type="date" id="evDate">
+                    </div>
+                    <div class="ev-field">
+                      <label for="evTime">Время</label>
+                      <input type="time" id="evTime">
+                    </div>
+                  </div>
+                  <div class="ev-field">
+                    <label for="evText">Краткий текст</label>
+                    <textarea id="evText" placeholder="О чём событие — 1–2 предложения для ленты"></textarea>
+                    <div class="ev-hint">Показывается в карточке ленты, если полный HTML не нужен.</div>
+                  </div>
+                  <div class="ev-field">
+                    <label for="evContent">Полный HTML</label>
+                    <textarea id="evContent" class="code" spellcheck="false" placeholder="<p>Подробное описание события</p>"></textarea>
+                  </div>
+                  <div class="ev-row">
+                    <div class="ev-field">
+                      <label for="evImage">Картинка (URL)</label>
+                      <input type="text" id="evImage" placeholder="https://…">
+                    </div>
+                    <div class="ev-field">
+                      <label for="evLink">Ссылка «Открыть →»</label>
+                      <input type="text" id="evLink" placeholder="https://…">
+                    </div>
+                  </div>
+                  <div class="ev-field">
+                    <label for="evSlug">Адрес (slug)</label>
+                    <input type="text" id="evSlug" placeholder="olimpiada-math">
+                    <div class="ev-hint">Латиница, цифры и дефис. Используется для ссылки на статью.</div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="ev-preview-title">Как увидят ученики</div>
+                  <div class="ev-preview" id="evPreview"></div>
+                </div>
+              </div>
+
+              <div class="ev-actions">
+                <button class="btn primary" type="button" id="saveBottom">Сохранить</button>
+                <button class="btn secondary" type="button" id="saveAsNewBtn">Сохранить как новое</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="admin-foot">
+    <span class="hud">© <span id="year">2026</span> ЛинТех 28 · Школа №28, Киров</span>
+    <span class="hud"><a href="index.html">На главную</a></span>
+  </footer>
+</div>
+
+<script src="admin-auth.js"></script>
+<script>
+var GH_PATH = 'web/data/events.json';
+var sha = null;
+var token = '';
+var state = { events: [] };
+var ui = { id: null, search: '' };
+var dirty = false;
+
+var MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+var MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
+function $(id) { return document.getElementById(id); }
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function setMsg(t, ok) {
+  var el = $('msg');
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  el.textContent = t;
+}
+function clearMsg() { var el = $('msg'); el.className = 'msg'; el.textContent = ''; }
+function setDirty(v) {
+  dirty = v;
+  var el = $('saveState');
+  if (!el) return;
+  el.textContent = v ? 'Есть несохранённые изменения' : (token ? 'Всё сохранено' : 'Нужен вход');
+  el.className = 'save-state' + (v ? ' dirty' : '');
+}
+
+/* ====== Тема ====== */
+var THEME_KEY = 'lt28_admin_theme';
+function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+function paintThemeBtn() {
+  var b = $('themeBtn');
+  if (!b) return;
+  b.textContent = isDark() ? 'Светлая' : 'Тёмная';
+  b.title = isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+}
+function toggleTheme() {
+  var next = isDark() ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  paintThemeBtn();
+}
+
+function api(body, cb) {
+  if (!token) { setMsg('Нужен пароль администратора', false); cb({ ok: false }); return; }
+
+  var req = { op: body.action === 'save' ? 'write' : 'read', path: GH_PATH };
+  if (body.action === 'save') {
+    req.content = JSON.stringify(body.data, null, 2) + '\n';
+    req.message = 'Админка: обновлены события';
+    if (sha) req.sha = sha;
+  }
+
+  AdminAuth.request(req).then(function (d) {
+    if (!d || !d.ok) {
+      setMsg((d && d.error) || 'Ошибка', false);
+      cb({ ok: false });
+      return;
+    }
+    if (body.action === 'save') {
+      sha = d.sha;
+      cb({ ok: true, message: 'Сохранено коммитом ' + d.commit.slice(0, 7) });
+    } else {
+      sha = d.sha;
+      var data = {};
+      try { data = JSON.parse(d.content || '{}'); } catch (e) {}
+      cb({ ok: true, data: data });
+    }
+  }).catch(function (e) { setMsg(e.message, false); cb({ ok: false }); });
+}
+
+/* ====== Вход ====== */
+function enterApp() {
+  setMsg('Загружаю события…', true);
+  api({ action: 'load' }, function (d) {
+    if (!d || !d.ok) {
+      setMsg((d && d.message) || 'Ошибка загрузки', false);
+      return;
+    }
+    normalize(d.data || {});
+    clearMsg();
+    $('authCard').style.display = 'none';
+    $('editor').style.display = 'block';
+    setDirty(false);
+    renderAll();
+  });
+}
+
+function login() {
+  token = $('pw').value.trim();
+  if (!token) { setMsg('Введите пароль администратора', false); return; }
+  AdminAuth.set(token);
+  enterApp();
+}
+
+/* ====== Данные ====== */
+function normalize(s) {
+  var arr = Array.isArray(s) ? s : (Array.isArray(s.events) ? s.events : []);
+  state.events = arr.filter(function (e) { return e && typeof e === 'object'; }).map(function (e, i) {
+    var copy = Object.assign({}, e);
+    if (!copy.id) copy.id = 'e' + (i + 1) + '_' + Date.now();
+    copy.date = String(copy.date || '');
+    copy.time = String(copy.time || '');
+    copy.title = String(copy.title || '');
+    copy.text = String(copy.text || '');
+    copy.content = String(copy.content || '');
+    copy.image = String(copy.image || '');
+    copy.link = String(copy.link || '');
+    copy.slug = String(copy.slug || '');
+    return copy;
+  });
+}
+
+function byId(id) {
+  for (var i = 0; i < state.events.length; i++) if (state.events[i].id === id) return state.events[i];
+  return null;
+}
+function indexOfId(id) {
+  for (var i = 0; i < state.events.length; i++) if (state.events[i].id === id) return i;
+  return -1;
+}
+
+function dateParts(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return null;
+  var p = dateStr.split('-');
+  return { y: Number(p[0]), m: Number(p[1]), d: Number(p[2]) };
+}
+function todayStr() {
+  var now = new Date();
+  var mm = String(now.getMonth() + 1).padStart(2, '0');
+  var dd = String(now.getDate()).padStart(2, '0');
+  return now.getFullYear() + '-' + mm + '-' + dd;
+}
+
+function translit(str) {
+  var map = {
+    'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z',
+    'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r',
+    'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'c', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch',
+    'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya'
+  };
+  return String(str || '').toLowerCase().split('').map(function (ch) {
+    return map[ch] != null ? map[ch] : ch;
+  }).join('');
+}
+function slugify(str) {
+  var s = translit(str).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s || 'event';
+}
+function uniqueSlug(base, exceptId) {
+  var slug = base;
+  var n = 2;
+  function taken(v) {
+    return state.events.some(function (e) { return e.id !== exceptId && e.slug === v; });
+  }
+  while (taken(slug)) { slug = base + '-' + n; n++; }
+  return slug;
+}
+function uniqueId() {
+  var base = 'e' + Date.now().toString(36);
+  var id = base;
+  var n = 2;
+  function taken(v) { return state.events.some(function (e) { return e.id === v; }); }
+  while (taken(id)) { id = base + '-' + n; n++; }
+  return id;
+}
+
+/* ====== Отрисовка ====== */
+function renderAll() {
+  renderList();
+  renderForm();
+}
+
+function sortedForList() {
+  return state.events.slice().sort(function (a, b) {
+    var da = a.date || '9999-99-99';
+    var db = b.date || '9999-99-99';
+    if (da < db) return 1;
+    if (da > db) return -1;
+    return 0;
+  });
+}
+
+function renderList() {
+  var box = $('evList');
+  var q = ui.search.trim().toLowerCase();
+  box.innerHTML = '';
+  var list = sortedForList().filter(function (e) {
+    if (!q) return true;
+    return (e.title || '').toLowerCase().indexOf(q) >= 0 ||
+      (e.text || '').toLowerCase().indexOf(q) >= 0 ||
+      (e.date || '').indexOf(q) >= 0;
+  });
+  var today = todayStr();
+  if (!list.length) {
+    box.innerHTML = '<div class="ev-empty">' + (state.events.length ? 'Ничего не найдено' : 'Событий пока нет — добавьте первое.') + '</div>';
+  }
+  list.forEach(function (e) {
+    var p = dateParts(e.date);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ev-item' + (e.id === ui.id ? ' on' : '') + (e.date && e.date < today ? ' past' : '');
+    var dateHtml = p
+      ? '<b>' + p.d + '</b><span>' + MONTHS_SHORT[p.m - 1] + '</span>'
+      : '<b>—</b><span>нет</span>';
+    btn.innerHTML =
+      '<span class="ev-date">' + dateHtml + '</span>' +
+      '<span style="min-width:0"><span class="ev-name">' + esc(e.title || '(без названия)') + '</span>' +
+        '<span class="ev-meta">' + esc((e.time ? e.time + ' · ' : '') + (e.text || '').slice(0, 60)) + '</span></span>';
+    btn.onclick = function () { selectEvent(e.id); };
+    box.appendChild(btn);
+  });
+  $('evCount').textContent = state.events.length + ' шт.';
+}
+
+function selectEvent(id) {
+  ui.id = id;
+  renderList();
+  renderForm();
+}
+
+function renderForm() {
+  var e = ui.id ? byId(ui.id) : null;
+  var has = !!e;
+  $('evEmpty').style.display = has ? 'none' : 'block';
+  $('evBody').style.display = has ? 'block' : 'none';
+  $('dupBtn').disabled = !has;
+  $('delBtn').disabled = !has;
+  $('evFormTitle').textContent = has ? (e.title || 'Новое событие') : 'Событие';
+  $('evFormSub').textContent = has
+    ? (e.date ? 'Дата: ' + (dateParts(e.date) ? dateParts(e.date).d + ' ' + MONTHS_GEN[dateParts(e.date).m - 1] + ' ' + dateParts(e.date).y : e.date) : 'Дата не указана')
+    : 'Выберите событие слева или создайте новое.';
+  if (!has) {
+    $('evPreview').innerHTML = '<div class="ev-empty">Здесь появится превью карточки</div>';
+    return;
+  }
+  $('evTitle').value = e.title || '';
+  $('evDate').value = e.date || '';
+  $('evTime').value = e.time || '';
+  $('evText').value = e.text || '';
+  $('evContent').value = e.content || '';
+  $('evImage').value = e.image || '';
+  $('evLink').value = e.link || '';
+  $('evSlug').value = e.slug || '';
+  paintPreview();
+}
+
+function paintPreview() {
+  var e = ui.id ? byId(ui.id) : null;
+  var box = $('evPreview');
+  if (!e) { box.innerHTML = '<div class="ev-empty">Здесь появится превью карточки</div>'; return; }
+  var p = dateParts(e.date);
+  var dateText = p ? p.d + ' ' + MONTHS_GEN[p.m - 1] : (e.date || 'Дата не указана');
+  if (e.time) dateText += ' · ' + e.time;
+  var textHtml = e.text ? esc(e.text) : (e.content || '');
+  var link = e.link || e.url || '';
+  box.innerHTML =
+    (e.image ? '<img class="ev-prev-img" src="' + esc(e.image) + '" alt="" onerror="this.style.display=\'none\'">' : '') +
+    '<div class="ev-prev-chip">' + esc(dateText) + '</div>' +
+    '<div class="ev-prev-title">' + esc(e.title || 'Название события') + '</div>' +
+    (textHtml ? '<div class="ev-prev-text">' + textHtml + '</div>' : '') +
+    (link ? '<a class="ev-prev-link" href="' + esc(link) + '" target="_blank" rel="noopener">Открыть →</a>' : '');
+  $('evFormTitle').textContent = e.title || 'Новое событие';
+}
+
+/* ====== Редактирование ====== */
+function bindField(id, field, after) {
+  var el = $(id);
+  el.addEventListener('input', function () {
+    var e = ui.id ? byId(ui.id) : null;
+    if (!e) return;
+    e[field] = el.value;
+    setDirty(true);
+    if (after) after(el.value, e);
+    paintPreview();
+  });
+}
+
+bindField('evTitle', 'title', function (val, e) {
+  // Автозаполнение slug, пока его не меняли вручную.
+  var oldSlug = e.slug || '';
+  var hadAuto = !oldSlug || oldSlug === slugify(e._autoTitle || '');
+  e._autoTitle = val;
+  if (hadAuto) {
+    e.slug = slugify(val);
+    $('evSlug').value = e.slug;
+  }
+});
+bindField('evDate', 'date');
+bindField('evTime', 'time');
+bindField('evText', 'text');
+bindField('evContent', 'content');
+bindField('evImage', 'image');
+bindField('evLink', 'link');
+bindField('evSlug', 'slug', function (val, e) {
+  e.slug = val.trim();
+  e._autoTitle = '__manual__';
+});
+
+function addEvent() {
+  var e = {
+    id: uniqueId(),
+    date: todayStr(),
+    time: '',
+    title: '',
+    text: '',
+    content: '',
+    image: '',
+    link: '',
+    slug: ''
+  };
+  state.events.push(e);
+  ui.id = e.id;
+  setDirty(true);
+  renderList();
+  renderForm();
+  var t = $('evTitle');
+  if (t) { t.focus(); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+
+function duplicateEvent() {
+  var src = ui.id ? byId(ui.id) : null;
+  if (!src) return;
+  var copy = Object.assign({}, src, {
+    id: uniqueId(),
+    title: (src.title || 'Событие') + ' (копия)',
+    slug: uniqueSlug(slugify(src.title || 'event') + '-copy', null)
+  });
+  delete copy._autoTitle;
+  state.events.push(copy);
+  ui.id = copy.id;
+  setDirty(true);
+  renderList();
+  renderForm();
+  setMsg('Создана копия события. Не забудьте сохранить.', true);
+}
+
+function deleteEvent() {
+  var e = ui.id ? byId(ui.id) : null;
+  if (!e) return;
+  if (!confirm('Удалить событие «' + (e.title || 'без названия') + '» навсегда?')) return;
+  var idx = indexOfId(e.id);
+  state.events.splice(idx, 1);
+  var next = state.events[Math.min(idx, state.events.length - 1)];
+  ui.id = next ? next.id : null;
+  setDirty(true);
+  renderList();
+  renderForm();
+}
+
+function saveAsNew() {
+  var src = ui.id ? byId(ui.id) : null;
+  if (!src) return;
+  duplicateEvent();
+}
+
+function validate() {
+  for (var i = 0; i < state.events.length; i++) {
+    var e = state.events[i];
+    if (!String(e.title || '').trim()) { selectEvent(e.id); setMsg('У события не заполнено название', false); return false; }
+    if (!String(e.date || '').trim()) { selectEvent(e.id); setMsg('У события «' + e.title + '» не указана дата', false); return false; }
+    if (!e.slug) e.slug = uniqueSlug(slugify(e.title), e.id);
+  }
+  return true;
+}
+
+function cleanBeforeSave() {
+  return state.events.map(function (e) {
+    var copy = Object.assign({}, e);
+    delete copy._autoTitle;
+    delete copy.url;
+    return copy;
+  }).sort(function (a, b) {
+    return String(a.date || '').localeCompare(String(b.date || ''));
+  });
+}
+
+function save() {
+  if (!token) { saveLogin(); return; }
+  if (!validate()) return;
+  var payload = { events: cleanBeforeSave() };
+  api({ action: 'save', password: token, data: payload }, function (d) {
+    if (d && d.ok) {
+      normalize(payload);
+      setDirty(false);
+    }
+    setMsg((d && d.message) || (d && d.ok ? 'Сохранено' : 'Ошибка'), !!(d && d.ok));
+    if (!AdminAuth.get()) $('authCard').style.display = 'block';
+    renderAll();
+  });
+}
+
+function saveLogin() {
+  var pw = prompt('Пароль администратора');
+  if (!pw) return;
+  token = pw;
+  AdminAuth.set(pw);
+  save();
+}
+
+/* ====== События ====== */
+$('themeBtn').onclick = toggleTheme;
+paintThemeBtn();
+$('loginBtn').onclick = login;
+$('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+$('saveTop').onclick = save;
+$('saveBottom').onclick = save;
+$('saveAsNewBtn').onclick = saveAsNew;
+$('addEventBtn').onclick = addEvent;
+$('dupBtn').onclick = duplicateEvent;
+$('delBtn').onclick = deleteEvent;
+$('resetBtn').onclick = function () {
+  if (dirty && !confirm('Сбросить несохранённые изменения?')) return;
+  location.reload();
+};
+$('evSearch').oninput = function (e) { ui.search = e.target.value; renderList(); };
+
+window.addEventListener('beforeunload', function (e) {
+  if (dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+token = AdminAuth.init({ input: 'pw', logout: 'logoutBtn' });
+if (token) {
+  enterApp();
+} else {
+  $('authCard').style.display = 'block';
+  setDirty(false);
+}
+
+var year = document.getElementById('year');
+if (year) year.textContent = new Date().getFullYear();
+</script>
+</body>
+</html>
