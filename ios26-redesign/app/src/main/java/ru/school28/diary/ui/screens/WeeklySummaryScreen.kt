@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +52,7 @@ import ru.school28.diary.glass.GlassCard
 import ru.school28.diary.glass.GlassIconBubble
 import ru.school28.diary.glass.GlassProgressRing
 import ru.school28.diary.glass.GlassScreenScaffold
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.glass.GlassSpinner
 import ru.school28.diary.glass.MarkBadge
 import ru.school28.diary.glass.SectionLabel
@@ -71,8 +75,10 @@ fun WeeklySummaryScreen(
     var absences by remember { mutableStateOf(0) }
     var subjects by remember { mutableStateOf<List<SubjectMarks>>(emptyList()) }
     var period by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var pullProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshKey) {
         loading = true
         error = null
         try {
@@ -141,10 +147,19 @@ fun WeeklySummaryScreen(
         else -> colors.danger
     }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = { pullProgress = it },
+        onRefresh = { refreshKey++ },
+    )
+
     GlassScreenScaffold(
         title = "Итоги недели",
         subtitle = if (period.isBlank()) "С понедельника по воскресенье" else period,
         onBack = onBack,
+        pullProgress = pullProgress,
     ) {
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -152,7 +167,8 @@ fun WeeklySummaryScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

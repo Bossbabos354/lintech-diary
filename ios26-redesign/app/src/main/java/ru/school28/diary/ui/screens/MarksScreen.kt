@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ import ru.school28.diary.glass.GlassSkeletonCard
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.SectionLabel
 import ru.school28.diary.glass.StaggeredAppear
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.GoalMath
 import ru.school28.diary.ui.GoalStore
 import ru.school28.diary.ui.MarkStyle
@@ -82,6 +85,7 @@ fun MarksScreen(
     onSubjectClick: (SubjectMarks) -> Unit = {},
     onOpenWeekly: () -> Unit = {},
     onOpenDay: () -> Unit = {},
+    onPull: (Float) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -123,6 +127,14 @@ fun MarksScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
+
     val periodMarks = remember(subjects) {
         subjects.flatMap { GoalMath.currentPeriodLessons(it) }
     }
@@ -132,7 +144,8 @@ fun MarksScreen(
     val timeSdf = remember { java.text.SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -140,14 +153,6 @@ fun MarksScreen(
             GlassLargeHeader(
                 title = "Оценки",
                 subtitle = if (subjects.isEmpty()) "Загрузка…" else "${subjects.size} предметов · $marksCount оценок",
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Обновить",
-                        onClick = { load() },
-                        size = 42.dp,
-                    )
-                },
             )
         }
 

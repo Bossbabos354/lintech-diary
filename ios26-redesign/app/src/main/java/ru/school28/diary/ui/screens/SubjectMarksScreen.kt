@@ -16,27 +16,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.school28.diary.Prefs
+import ru.school28.diary.api.ApiClient
 import ru.school28.diary.api.LessonMarks
 import ru.school28.diary.api.SubjectMarks
 import ru.school28.diary.glass.Glass
@@ -47,6 +55,7 @@ import ru.school28.diary.glass.GlassIconButton
 import ru.school28.diary.glass.GlassScreenScaffold
 import ru.school28.diary.glass.GlassTextField
 import ru.school28.diary.glass.MarkBadge
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.GoalMath
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -63,24 +72,60 @@ fun SubjectMarksScreen(
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
+    val scope = rememberCoroutineScope()
     var notesVersion by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<LessonMarks?>(null) }
     var editText by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf(subject) }
+    var refreshing by remember { mutableStateOf(false) }
+    var pullProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(subject) { current = subject }
 
-    val marks = remember(subject.marks) {
-        subject.marks.filter { it.mark.isNotBlank() }.sortedByDescending { it.date }
+    val marks = remember(current.marks) {
+        current.marks.filter { it.mark.isNotBlank() }.sortedByDescending { it.date }
     }
-    val avg = remember(subject.marks) { GoalMath.currentPeriodAverage(subject) }
+    val avg = remember(current.marks) { GoalMath.currentPeriodAverage(current) }
     val dayFmt = remember { SimpleDateFormat("d MMM", Locale("ru")) }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = refreshing,
+        onPull = { pullProgress = it },
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                try {
+                    val sid = Prefs.getStudentId(ctx)
+                    val year = Prefs.getUchYear(ctx)
+                    if (sid != -1) {
+                        var cid = Prefs.getClassId(ctx)
+                        if (cid == -1) {
+                            cid = withContext(Dispatchers.IO) { ApiClient.getStudentClass(sid, year) }
+                            Prefs.setClassId(ctx, cid)
+                        }
+                        if (cid != -1) {
+                            val all = withContext(Dispatchers.IO) { ApiClient.getMarks(cid, sid, year) }
+                            all.firstOrNull { it.subjectId == current.subjectId }?.let { current = it }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+                refreshing = false
+            }
+        },
+    )
+
     GlassScreenScaffold(
-        title = subject.subjectName,
-        subtitle = subject.teacherName ?: "Все оценки по предмету",
+        title = current.subjectName,
+        subtitle = current.teacherName ?: "Все оценки по предмету",
         onBack = onBack,
+        pullProgress = pullProgress,
     ) {
         Column(Modifier.fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.weight(1f),
+                state = listState,
+                modifier = Modifier.weight(1f).nestedScroll(pullConnection),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -128,7 +173,7 @@ fun SubjectMarksScreen(
                     // Тема урока поводом не считается — она показывается отдельно.
                     val teacherNote = mark.comment?.takeIf { it.isNotBlank() }
                     val ownNote = remember(mark.lessonId, notesVersion) {
-                        Prefs.getMarkNote(ctx, subject.subjectId, mark.lessonId)
+                        Prefs.getMarkNote(ctx, current.subjectId, mark.lessonId)
                     }
                     MarkDetailRow(
                         mark = mark,
@@ -145,7 +190,7 @@ fun SubjectMarksScreen(
 
             GlassButton(
                 text = "Поставить цель",
-                onClick = { onOpenGoal(subject) },
+                onClick = { onOpenGoal(current) },
                 icon = Icons.Rounded.Flag,
                 variant = GlassButtonVariant.Primary,
                 modifier = Modifier
@@ -203,7 +248,7 @@ fun SubjectMarksScreen(
                         GlassButton(
                             text = "Сохранить",
                             onClick = {
-                                Prefs.setMarkNote(ctx, subject.subjectId, mark.lessonId, editText)
+                                Prefs.setMarkNote(ctx, current.subjectId, mark.lessonId, editText)
                                 editing = null
                                 notesVersion++
                             },

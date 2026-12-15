@@ -76,6 +76,7 @@ import ru.school28.diary.Prefs
 import ru.school28.diary.api.ApiClient
 import ru.school28.diary.api.DairyEntry
 import ru.school28.diary.glass.AnimatedNumberText
+import ru.school28.diary.glass.ConfettiBurst
 import ru.school28.diary.glass.Glass
 import ru.school28.diary.glass.GlassBadge
 import ru.school28.diary.glass.GlassCard
@@ -89,6 +90,7 @@ import ru.school28.diary.glass.GlassSurface
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.MarkBadge
 import ru.school28.diary.glass.StaggeredAppear
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.HomeworkChecklist
 import ru.school28.diary.widgets.WidgetSync
 import java.text.SimpleDateFormat
@@ -120,6 +122,7 @@ fun DairyScreen(
     var weekOffset by remember { mutableIntStateOf(0) }
     var weekLabel by remember { mutableStateOf("") }
     var offlineAt by remember { mutableStateOf<Long?>(null) }
+    var confettiTrigger by remember { mutableIntStateOf(0) }
 
     val daySdf = remember { SimpleDateFormat("EEEE, d MMMM", Locale("ru")) }
     val shortSdf = remember { SimpleDateFormat("d MMM", Locale("ru")) }
@@ -178,64 +181,13 @@ fun DairyScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    // Протяжка вниз в начале списка: 0 — свёрнуто, 1 — запуск обновления.
-    var pull by remember { mutableFloatStateOf(0f) }
-    var refreshRequested by remember { mutableStateOf(false) }
-    val pullStepPx = with(LocalDensity.current) { 120.dp.toPx() }
-    val onPullState = rememberUpdatedState(onPull)
-
-    fun setPull(value: Float) {
-        pull = value.coerceIn(0f, 1f)
-        onPullState.value(pull)
-    }
-
-    val pullConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.Drag || loading) return Offset.Zero
-                if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
-                    return Offset.Zero
-                }
-                if (available.y <= 0f) return Offset.Zero
-                setPull(pull + available.y / pullStepPx)
-                return Offset(0f, available.y)
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (source != NestedScrollSource.Drag || pull <= 0f) return Offset.Zero
-                if (available.y >= 0f) return Offset.Zero
-                setPull(pull + available.y / pullStepPx)
-                return Offset(0f, available.y)
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pull > 0f) {
-                    if (pull >= 0.95f) {
-                        setPull(1f)
-                        refreshRequested = true
-                    } else {
-                        setPull(0f)
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-
-    LaunchedEffect(refreshRequested) {
-        if (!refreshRequested) return@LaunchedEffect
-        load {
-            scope.launch {
-                delay(200)
-                setPull(0f)
-            }
-        }
-        refreshRequested = false
-    }
+    // Протяжка вниз в начале списка — как на всех экранах (общий helper).
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
 
     val grouped = remember(entries) {
         entries.groupBy { dayKeyOf(it.date) }.toSortedMap()
@@ -256,12 +208,13 @@ fun DairyScreen(
         onFocusConsumed()
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         item(key = "header") {
             GlassLargeHeader(
                 title = "Дневник",
@@ -341,12 +294,15 @@ fun DairyScreen(
                                 onToggleDone = { doneVersion++ },
                                 onLessonClick = onLessonClick,
                                 highlightKey = highlightKey,
+                                onAllHomeworkDone = { confettiTrigger++ },
                             )
                         }
                     }
                 }
             }
         }
+        }
+        ConfettiBurst(trigger = confettiTrigger, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -416,6 +372,7 @@ private fun DaySection(
     onToggleDone: () -> Unit,
     onLessonClick: (DairyEntry) -> Unit,
     highlightKey: String?,
+    onAllHomeworkDone: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -423,6 +380,12 @@ private fun DaySection(
     val first = dayEntries.first().date
     val hwTotal = dayEntries.count { it.homework.isNotBlank() }
     val hwDone = remember(dayEntries, doneVersion) { HomeworkChecklist.doneCount(ctx, dayEntries) }
+    var wasAllDone by remember(dayEntries) { mutableStateOf(hwTotal > 0 && hwDone == hwTotal) }
+    LaunchedEffect(hwDone, hwTotal) {
+        val allDone = hwTotal > 0 && hwDone == hwTotal
+        if (allDone && !wasAllDone) onAllHomeworkDone()
+        wasAllDone = allDone
+    }
     val isToday = remember(first) {
         val a = Calendar.getInstance()
         val b = Calendar.getInstance().apply { time = first }

@@ -5,7 +5,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -39,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +69,7 @@ import ru.school28.diary.glass.GlassIconButton
 import ru.school28.diary.glass.GlassLargeHeader
 import ru.school28.diary.glass.GlassSegmented
 import ru.school28.diary.glass.GlassSkeletonCard
+import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.widgets.WidgetSync
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -89,7 +98,10 @@ private fun scheduleTodayKey(): String = when (Calendar.getInstance().get(Calend
 }
 
 @Composable
-fun ScheduleScreen(activity: MainActivity?) {
+fun ScheduleScreen(
+    activity: MainActivity?,
+    onPull: (Float) -> Unit = {},
+) {
     val ctx = LocalContext.current
     val colors = Glass.colors
     val scope = rememberCoroutineScope()
@@ -124,26 +136,27 @@ fun ScheduleScreen(activity: MainActivity?) {
 
     LaunchedEffect(Unit) { load() }
 
+    val listState = rememberLazyListState()
+    val pullConnection = rememberPullRefreshConnection(
+        listState = listState,
+        loading = loading,
+        onPull = onPull,
+        onRefresh = { load() },
+    )
+
     val timeSdf = remember { SimpleDateFormat("HH:mm", Locale("ru")) }
     val selectedIndex = SCHEDULE_DAYS.indexOfFirst { it.key == dayKey }.coerceAtLeast(0)
     val selectedDay = SCHEDULE_DAYS[selectedIndex]
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(pullConnection),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 132.dp),
     ) {
         item(key = "header") {
             GlassLargeHeader(
                 title = "Расписание",
                 subtitle = if (className == null) "Класс не выбран" else "Класс $className · ${selectedDay.full}",
-                trailing = {
-                    GlassIconButton(
-                        icon = Icons.Rounded.Refresh,
-                        contentDescription = "Обновить",
-                        onClick = { load() },
-                        size = 42.dp,
-                    )
-                },
             )
         }
 
@@ -219,7 +232,7 @@ fun ScheduleScreen(activity: MainActivity?) {
                             AnimatedContent(
                                 targetState = dayKey,
                                 transitionSpec = {
-                                    (slideInVertically(tween(300)) { it / 8 } + fadeIn(tween(220)))
+                                    (slideInVertically(spring(dampingRatio = 0.84f, stiffness = 340f)) { it / 6 } + fadeIn(tween(220)) + scaleIn(tween(280), initialScale = 0.97f))
                                         .togetherWith(slideOutVertically(tween(200)) { -it / 10 } + fadeOut(tween(140)))
                                 },
                                 label = "dayContent",
@@ -281,11 +294,21 @@ private fun LessonRow(
     isNow: Boolean,
 ) {
     val colors = Glass.colors
+    val nowPulse = if (isNow) {
+        val transition = rememberInfiniteTransition(label = "nowPulse")
+        val value by transition.animateFloat(
+            initialValue = 0.06f,
+            targetValue = 0.16f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "nowAlpha",
+        )
+        value
+    } else 0f
     Row(
         Modifier
             .fillMaxWidth()
             .then(
-                if (isNow) Modifier.background(colors.accent.copy(alpha = 0.09f)) else Modifier
+                if (isNow) Modifier.background(colors.accent.copy(alpha = nowPulse)) else Modifier
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
