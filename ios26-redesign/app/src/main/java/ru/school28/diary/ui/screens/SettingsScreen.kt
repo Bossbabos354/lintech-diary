@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
@@ -119,6 +120,7 @@ fun SettingsScreen(
     var legacyUi by remember { mutableStateOf(Prefs.isLegacyUi(ctx)) }
     var appLock by remember { mutableStateOf(Prefs.isAppLockEnabled(ctx)) }
     var hapticsOn by remember { mutableStateOf(Prefs.isHapticsOn(ctx)) }
+    var homeworkAuto by remember { mutableStateOf(Prefs.isHomeworkAuto(ctx)) }
     var notifEnabled by remember { mutableStateOf(Prefs.isNotifEnabled(ctx)) }
     var notifInterval by remember { mutableStateOf(Prefs.getNotifIntervalMin(ctx)) }
     var quietEnabled by remember { mutableStateOf(Prefs.isQuietEnabled(ctx)) }
@@ -313,6 +315,17 @@ fun SettingsScreen(
                             hapticsOn = enabled
                             Prefs.setHaptics(ctx, enabled)
                             if (enabled) Haptics.medium(ctx)
+                        },
+                        dividerAfter = true,
+                    )
+                    SwitchSettingRow(
+                        icon = Icons.Rounded.MenuBook,
+                        title = "Автоматический сбор домашки",
+                        subtitle = "Собирать домашку на завтра сама при открытии экрана",
+                        checked = homeworkAuto,
+                        onCheckedChange = { enabled ->
+                            homeworkAuto = enabled
+                            Prefs.setHomeworkAuto(ctx, enabled)
                         },
                         dividerAfter = false,
                     )
