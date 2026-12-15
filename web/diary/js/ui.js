@@ -1183,7 +1183,7 @@
               (ev.time ? ' · ' + esc(ev.time) : '') + '</div>' +
             '<div class="event-title">' + esc(ev.title || '') + '</div>' +
             '<div class="event-text">' + (ev.text ? esc(ev.text) : (ev.content || '')) + '</div>' +
-            (ev.url ? '<a class="event-link" href="' + esc(ev.url) + '" target="_blank" rel="noopener">Открыть →</a>' : '');
+            ((ev.link || ev.url) ? '<a class="event-link" href="' + esc(ev.link || ev.url) + '" target="_blank" rel="noopener">Открыть →</a>' : '');
           list.appendChild(card);
         });
         load.appendChild(list);
