@@ -54,9 +54,9 @@
       ]
     },
     {
-      "name": "Домашка",
+      "name": "Домашка на завтра",
       "short_name": "Домашка",
-      "url": "./?tab=marks",
+      "url": "./?tab=homework",
       "icons": [
         {
           "src": "img/logo.png",

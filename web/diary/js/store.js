@@ -31,6 +31,9 @@
     favSubjects: 'lt_fav_subjects',
     reminder: 'lt_reminder',
     lastReminder: 'lt_last_reminder',
+    hwTomorrow: 'lt_hw_tomorrow',
+    hwAuto: 'lt_hw_auto',
+    hwIntro: 'lt_hw_intro_seen',
   };
 
   const Store = {
@@ -106,6 +109,17 @@
       if (all[key]) delete all[key]; else all[key] = 1;
       Store.setJson(KEYS.hw, all);
     },
+
+    // ---- домашка на завтра ----
+    hwTomorrow: () => Store.getJson(KEYS.hwTomorrow, null),
+    setHwTomorrow: (data) => {
+      if (data) Store.setJson(KEYS.hwTomorrow, data);
+      else Store.del(KEYS.hwTomorrow);
+    },
+    hwAuto: () => Store.get(KEYS.hwAuto, '0') === '1',
+    setHwAuto: (v) => Store.set(KEYS.hwAuto, v ? '1' : '0'),
+    hwIntroSeen: () => Store.get(KEYS.hwIntro, '0') === '1',
+    setHwIntroSeen: () => Store.set(KEYS.hwIntro, '1'),
 
     // ---- комментарии к оценкам ----
     comments() { return Store.getJson(KEYS.comments, {}); },
