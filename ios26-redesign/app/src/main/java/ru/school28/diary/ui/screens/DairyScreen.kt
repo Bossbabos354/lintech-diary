@@ -534,31 +534,30 @@ private fun LessonRow(
     val isDone = remember(entry, doneVersion) { HomeworkChecklist.isDone(ctx, entry) }
 
     // Мигающая зелёная рамка вокруг урока, к которому пришли из «Итогов недели».
+    // Читаем значение в фазе отрисовки, чтобы строка не перекомпоновывалась каждый кадр.
     val highlightPulse = if (highlighted) {
         val transition = rememberInfiniteTransition(label = "lessonHighlight")
-        val value by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0.35f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(560), RepeatMode.Reverse),
             label = "highlightAlpha",
         )
-        value
-    } else 0f
+    } else null
 
     Row(
         Modifier
             .fillMaxWidth()
             .drawBehind {
-                if (highlightPulse > 0f) {
-                    val inset = 3.dp.toPx()
-                    drawRoundRect(
-                        color = colors.success.copy(alpha = highlightPulse),
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - inset * 2, size.height - inset * 2),
-                        cornerRadius = CornerRadius(14.dp.toPx()),
-                        style = Stroke(width = 2.dp.toPx()),
-                    )
-                }
+                val pulse = highlightPulse?.value ?: return@drawBehind
+                val inset = 3.dp.toPx()
+                drawRoundRect(
+                    color = colors.success.copy(alpha = pulse),
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2, size.height - inset * 2),
+                    cornerRadius = CornerRadius(14.dp.toPx()),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
             }
             .clickable {
                 hapticTap()
