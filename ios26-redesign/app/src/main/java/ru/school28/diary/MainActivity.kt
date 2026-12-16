@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -70,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.school28.diary.api.DairyEntry
 import ru.school28.diary.api.SubjectMarks
@@ -85,6 +87,7 @@ import ru.school28.diary.ui.screens.DaySummaryScreen
 import ru.school28.diary.ui.screens.EventsScreen
 import ru.school28.diary.ui.screens.GoalSheet
 import ru.school28.diary.ui.screens.GoalsScreen
+import ru.school28.diary.ui.screens.HomeworkIntroOverlay
 import ru.school28.diary.ui.screens.HomeworkTomorrowScreen
 import ru.school28.diary.ui.screens.LessonSheet
 import ru.school28.diary.ui.screens.MarksScreen
@@ -151,6 +154,11 @@ class MainActivity : ComponentActivity() {
         var homeworkOpen by remember { mutableStateOf(false) }
         var homeworkPull by remember { mutableFloatStateOf(0f) }
         var homeworkPullStep by remember { mutableIntStateOf(0) }
+        var showHomeworkIntro by remember { mutableStateOf(false) }
+        var introChecked by remember { mutableStateOf(false) }
+
+        // Системная «назад» с экрана домашки возвращает к дневнику и не удаляет результат.
+        BackHandler(enabled = homeworkOpen) { homeworkOpen = false }
         // Сохраняем состояние экранов (скролл, фильтры) между переключениями вкладок.
         val screenState = rememberSaveableStateHolder()
 
@@ -222,6 +230,17 @@ class MainActivity : ComponentActivity() {
                                     focusEntry = focusEntry,
                                     focusVersion = focusVersion,
                                     onFocusConsumed = { focusEntry = null },
+                                    onReady = {
+                                        if (!introChecked) {
+                                            introChecked = true
+                                            if (!Prefs.isHomeworkIntroSeen(ctx)) {
+                                                lifecycleScope.launch {
+                                                    delay(550)
+                                                    showHomeworkIntro = true
+                                                }
+                                            }
+                                        }
+                                    },
                                 )
                                 1 -> ScheduleScreen(
                                     activity = this@MainActivity,
@@ -452,6 +471,37 @@ class MainActivity : ComponentActivity() {
                         goalSubject = null
                         goalPeriodKey = null
                         goalsVersion++
+                    },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showHomeworkIntro &&
+                    tab == 0 &&
+                    !settingsOpen &&
+                    !homeworkOpen &&
+                    expandedLesson == null &&
+                    goalSubject == null &&
+                    !showWeekly &&
+                    !showDay &&
+                    !showCritical &&
+                    marksSubject == null,
+                enter = fadeIn(tween(260)) +
+                    scaleIn(spring(dampingRatio = 0.78f, stiffness = 230f), initialScale = 0.86f),
+                exit = fadeOut(tween(180)) +
+                    scaleOut(tween(200, easing = FastOutLinearInEasing), targetScale = 0.94f),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                HomeworkIntroOverlay(
+                    onDismiss = {
+                        Prefs.setHomeworkIntroSeen(ctx)
+                        showHomeworkIntro = false
+                    },
+                    onTry = {
+                        Prefs.setHomeworkIntroSeen(ctx)
+                        showHomeworkIntro = false
+                        Haptics.medium(ctx)
+                        homeworkOpen = true
                     },
                 )
             }

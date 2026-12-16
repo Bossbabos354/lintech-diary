@@ -106,6 +106,7 @@ fun DairyScreen(
     focusEntry: DairyEntry? = null,
     focusVersion: Int = 0,
     onFocusConsumed: () -> Unit = {},
+    onReady: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -123,6 +124,7 @@ fun DairyScreen(
     var weekLabel by remember { mutableStateOf("") }
     var offlineAt by remember { mutableStateOf<Long?>(null) }
     var confettiTrigger by remember { mutableIntStateOf(0) }
+    var readyReported by remember { mutableStateOf(false) }
 
     val daySdf = remember { SimpleDateFormat("EEEE, d MMMM", Locale("ru")) }
     val shortSdf = remember { SimpleDateFormat("d MMM", Locale("ru")) }
@@ -134,6 +136,7 @@ fun DairyScreen(
         scope.launch {
             loading = true
             error = null
+            var succeeded = false
             try {
                 val studentId = Prefs.getStudentId(ctx)
                 val uchYear = Prefs.getUchYear(ctx)
@@ -170,11 +173,16 @@ fun DairyScreen(
                 entries = loaded.sortedBy { it.date }
                 offlineAt = ApiClient.offlineAt("dairy")
                 WidgetSync.request(ctx)
+                succeeded = true
             } catch (e: Exception) {
                 error = e.message
             } finally {
                 loading = false
                 onDone?.invoke()
+                if (succeeded && !readyReported) {
+                    readyReported = true
+                    onReady()
+                }
             }
         }
     }

@@ -69,6 +69,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.school28.diary.Haptics
 import ru.school28.diary.Prefs
+import ru.school28.diary.glass.AiEdgeGlow
 import ru.school28.diary.glass.Glass
 import ru.school28.diary.glass.GlassBadge
 import ru.school28.diary.glass.GlassButton
@@ -566,85 +567,4 @@ private fun AiSearchCard(stageIndex: Int, totalStages: Int, stageText: String) {
     }
 }
 
-/**
- * Свечение по краям экрана во время ИИ-поиска (в духе Apple Intelligence):
- * по периметру бегут два разноцветных блика в противоположных направлениях.
- */
-@Composable
-private fun AiEdgeGlow(modifier: Modifier = Modifier) {
-    val colors = Glass.colors
-    val transition = rememberInfiniteTransition(label = "aiEdge")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
-        label = "aiEdgePhase",
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "aiEdgePulse",
-    )
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val inset = 4.dp.toPx()
-        val stroke = 5.dp.toPx()
-        val radius = CornerRadius(34.dp.toPx(), 34.dp.toPx())
-        val rectSize = Size(w - inset * 2, h - inset * 2)
-        val topLeft = Offset(inset, inset)
-        val span = w * 2.2f
-        val start1 = Offset(-w + phase * span, 0f)
-        val end1 = Offset(-w + phase * span + w * 0.9f, h)
-        val brush1 = Brush.linearGradient(
-            colors = listOf(
-                Color.Transparent,
-                colors.accent,
-                colors.accentSecondary,
-                colors.success,
-                Color.Transparent,
-            ),
-            start = start1,
-            end = end1,
-        )
-        drawRoundRect(
-            brush = brush1,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = stroke * 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            alpha = 0.30f * pulse,
-        )
-        drawRoundRect(
-            brush = brush1,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            alpha = 0.95f * pulse,
-        )
-        val reverse = 1f - phase
-        val start2 = Offset(-w + reverse * span, h)
-        val end2 = Offset(-w + reverse * span + w * 0.9f, 0f)
-        val brush2 = Brush.linearGradient(
-            colors = listOf(
-                Color.Transparent,
-                colors.warning,
-                colors.accentSecondary,
-                colors.accent,
-                Color.Transparent,
-            ),
-            start = start2,
-            end = end2,
-        )
-        drawRoundRect(
-            brush = brush2,
-            topLeft = topLeft,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            alpha = 0.85f * pulse,
-        )
-    }
-}
+

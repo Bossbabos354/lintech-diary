@@ -40,6 +40,7 @@ object Prefs {
     const val KEY_HAPTICS = "haptics"
     const val KEY_HOMEWORK_TOMORROW = "homework_tomorrow_json"
     const val KEY_HOMEWORK_AUTO = "homework_auto"
+    const val KEY_HOMEWORK_INTRO_SEEN = "homework_intro_seen"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -76,6 +77,14 @@ object Prefs {
 
     fun setHomeworkAuto(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HOMEWORK_AUTO, enabled).apply()
+    }
+
+    /** Показан ли анонс новой функции «Домашка на завтра». */
+    fun isHomeworkIntroSeen(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HOMEWORK_INTRO_SEEN, false)
+
+    fun setHomeworkIntroSeen(context: Context) {
+        prefs(context).edit().putBoolean(KEY_HOMEWORK_INTRO_SEEN, true).apply()
     }
 
     fun setHaptics(context: Context, enabled: Boolean) {
