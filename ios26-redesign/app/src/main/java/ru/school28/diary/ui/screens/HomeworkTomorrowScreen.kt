@@ -1,5 +1,8 @@
 package ru.school28.diary.ui.screens
 
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.SweepGradient
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -48,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +61,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -457,54 +463,76 @@ private fun HomeworkDoneCheck(checked: Boolean, onToggle: () -> Unit) {
 /**
  * Красивый светящийся контур вокруг экрана при открытии: бегущий блик
  * по периметру и мягкое свечение, которые гаснут через пару секунд.
+ *
+ * Шейдер кэшируется в drawWithCache, кадр меняет только локальную матрицу
+ * готового SweepGradient; после затухания элемент убирается из композиции.
  */
 @Composable
 private fun AnimatedOpenFrame(modifier: Modifier = Modifier) {
     val colors = Glass.colors
     val sweep = remember { Animatable(0f) }
     val alpha = remember { Animatable(1f) }
+    var visible by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         launch { sweep.animateTo(1f, animationSpec = tween(2200, easing = LinearEasing)) }
         delay(1900)
         alpha.animateTo(0f, animationSpec = tween(500))
+        visible = false
     }
-    Canvas(modifier) {
-        val a = alpha.value
-        if (a <= 0.01f) return@Canvas
-        val w = size.width
-        val h = size.height
-        val inset = 4.dp.toPx()
-        val stroke = 4.dp.toPx()
-        val radius = CornerRadius(34.dp.toPx(), 34.dp.toPx())
-        val p = sweep.value
-        val brush = Brush.linearGradient(
-            colors = listOf(
-                Color.Transparent,
-                colors.accent,
-                colors.accentSecondary,
-                colors.success,
-                Color.Transparent,
-            ),
-            start = Offset(-w + p * (w * 2.4f), 0f),
-            end = Offset(p * (w * 2.4f), h),
-        )
-        drawRoundRect(
-            color = colors.accent.copy(alpha = 0.22f),
-            topLeft = Offset(inset, inset),
-            size = Size(w - inset * 2, h - inset * 2),
-            cornerRadius = radius,
-            style = Stroke(width = stroke * 2.2f),
-            alpha = 0.22f * a,
-        )
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(inset, inset),
-            size = Size(w - inset * 2, h - inset * 2),
-            cornerRadius = radius,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            alpha = a,
-        )
+    if (!visible) return
+    val paint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
     }
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val insetPx = 4.dp.toPx()
+            val strokePx = 4.dp.toPx()
+            val radiusPx = 34.dp.toPx()
+            val left = insetPx
+            val top = insetPx
+            val right = size.width - insetPx
+            val bottom = size.height - insetPx
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val positions = floatArrayOf(0f, 0.16f, 0.3f, 0.45f, 0.65f, 0.8f, 1f)
+            val clear = android.graphics.Color.TRANSPARENT
+            val shader = SweepGradient(
+                cx,
+                cy,
+                intArrayOf(
+                    clear,
+                    colors.accent.toArgb(),
+                    colors.accentSecondary.toArgb(),
+                    colors.success.toArgb(),
+                    colors.warning.toArgb(),
+                    colors.accentSecondary.toArgb(),
+                    clear,
+                ),
+                positions,
+            )
+            val matrix = Matrix()
+            onDrawBehind {
+                val a = alpha.value
+                if (a <= 0.01f) return@onDrawBehind
+                val canvas = drawContext.canvas.nativeCanvas
+                matrix.setRotate(sweep.value * 360f, cx, cy)
+                shader.setLocalMatrix(matrix)
+                paint.shader = shader
+
+                paint.strokeWidth = strokePx * 2.2f
+                paint.alpha = (0.20f * a * 255f).toInt().coerceIn(0, 255)
+                canvas.drawRoundRect(left, top, right, bottom, radiusPx, radiusPx, paint)
+
+                paint.strokeWidth = strokePx
+                paint.alpha = (a * 255f).toInt().coerceIn(0, 255)
+                canvas.drawRoundRect(left, top, right, bottom, radiusPx, radiusPx, paint)
+            }
+        }
+    )
 }
 
 

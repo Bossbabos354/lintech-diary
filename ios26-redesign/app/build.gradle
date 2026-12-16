@@ -19,8 +19,8 @@ android {
         applicationId "ru.school28.diary"
         minSdk 21
         targetSdk 34
-        versionCode 122
-        versionName "3.2.2"
+        versionCode 123
+        versionName "3.2.3"
 
         // Временно — последний релиз GitHub, пока сайт недоступен.
         // Вернуть сайт: "http://d91950hv.beget.tech/update.json" + старый разбор update.json.
