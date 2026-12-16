@@ -42,6 +42,8 @@
     flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 3 2 3H5"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    up: '<path d="m6 14 6-6 6 6"/>',
+    sparkles: '<path d="m12 3 1.9 4.7L18.6 9.6l-4.7 1.9L12 16.2l-1.9-4.7L5.4 9.6l4.7-1.9z"/><path d="m18 15 .9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9z"/>',
   };
   function icon(name, size) {
     const s = size || 20;
@@ -120,6 +122,7 @@
     user: null,
     search: null,
     highlight: null,
+    hw: { data: null, loading: false, stage: 0, error: null, timer: null, paint: null },
   };
 
   let toastTimer = null;
@@ -354,6 +357,7 @@
       day: [r.title || 'Итоги дня', ''],
       critical: ['Критические предметы', 'низкий балл или много двоек'],
       subjects: ['Предметы', 'скрытие, избранное и порядок'],
+      homework: ['Домашка на завтра', 'расписание на завтра и последняя домашка'],
     };
     return map[r.screen] || ['ЛинТех 28', ''];
   }
@@ -410,7 +414,11 @@
     const bar = $('tabbar');
     const visible = TABS.indexOf(S.route.screen) >= 0;
     bar.hidden = !visible;
+    const hint = $('hwPullHint');
+    if (hint) hint.classList.remove('show', 'ready');
     if (!visible) return;
+    bar.style.transition = '';
+    bar.style.transform = '';
     const names = { dairy: 'Дневник', schedule: 'Расписание', marks: 'Оценки', goals: 'Цели', events: 'События' };
     const active = S.route.tab || S.route.screen;
     const idx = Math.max(0, TABS.indexOf(active));
@@ -431,6 +439,10 @@
     if (S.nextTimer) { clearInterval(S.nextTimer); S.nextTimer = null; }
     renderHeader();
     renderTabbar();
+    if (S.route.screen !== 'homework') {
+      const g = $('hwGlow');
+      if (g) g.classList.remove('show');
+    }
     const content = $('content');
     content.innerHTML = '';
     const root = el('div', 'screen');
@@ -441,7 +453,7 @@
       appearance: screenAppearance, notifications: screenNotifications,
       export: screenExport, search: screenSearch, subject: screenSubject,
       week: screenWeek, day: screenDay, critical: screenCritical,
-      subjects: screenSubjects,
+      subjects: screenSubjects, homework: screenHomework,
     };
     (map[S.route.screen] || screenDairy)(root);
   }
@@ -536,6 +548,7 @@
         }
         if (!any) list.innerHTML = '<div class="empty">На этой неделе уроков нет</div>';
         setSubFor('dairy', 'неделя ' + U.shortDate(monday) + ' — ' + U.shortDate(sunday));
+        if (S.route.screen === 'dairy') scheduleHwIntro();
       } catch (e) {
         list.innerHTML = '<div class="card empty">Не удалось загрузить неделю<br><span class="muted">' + esc(e.message) + '</span></div>';
       }
@@ -600,6 +613,495 @@
         if (cb) cb.onchange = () => { Store.toggleHw(e); toast(cb.checked ? 'Домашка отмечена' : 'Отметка снята'); };
       }
     );
+  }
+
+  // ---------------- домашка на завтра ----------------
+  const HW_STAGES = [
+    'Запускаю ИИ-анализ…',
+    'Читаю расписание на завтра…',
+    'Изучаю дневник за последние 60 дней…',
+    'Сопоставляю предметы и задания…',
+    'Собираю домашку в список…',
+  ];
+  const HW_MIN_MS = 5200;
+
+  function hwTomorrowStart() {
+    const x = new Date();
+    x.setHours(0, 0, 0, 0);
+    x.setDate(x.getDate() + 1);
+    return x;
+  }
+  function hwTomorrowLabel() {
+    const t = hwTomorrowStart();
+    const base = U.DAYS_TITLE[t.getDay()] + ', ' + t.getDate() + ' ' + U.MONTHS[t.getMonth()];
+    const cls = (S.hw.data && S.hw.data.className) || Store.className() || '';
+    return base + (cls ? ' · класс ' + cls : '');
+  }
+  function loadSavedHwTomorrow() {
+    const d = Store.hwTomorrow();
+    if (!d || !d.forDate) return null;
+    if (d.forDate !== U.dateKey(hwTomorrowStart())) return null;
+    return d;
+  }
+  function hwNormalizeSubject(raw) {
+    return String(raw || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  }
+  function hwSourceEntry(item) {
+    return {
+      date: new Date(item.sourceDate || item.givenDate),
+      lessonNumber: item.sourceLessonNumber || item.lessonNumber,
+      subjectId: item.sourceSubjectId,
+    };
+  }
+  function hwGlowEl() {
+    let g = $('hwGlow');
+    if (!g) {
+      g = el('div', 'hw-glow');
+      g.id = 'hwGlow';
+      document.body.appendChild(g);
+    }
+    return g;
+  }
+  function hwSetGlow(on) {
+    const g = hwGlowEl();
+    g.classList.toggle('show', !!on);
+  }
+
+  async function processHwTomorrow() {
+    const now = new Date();
+    const tomorrow = hwTomorrowStart();
+    const forDate = U.dateKey(tomorrow);
+    const schedule = await loadSchedule(false);
+    if (!schedule) throw new Error('Расписание недоступно');
+
+    let className = Store.className();
+    const classes = schedule.classes || [];
+    if (!className || (classes.length && classes.indexOf(className) < 0)) {
+      className = classes[0] || '';
+      if (className) Store.set(Store.KEYS.className, className);
+    }
+    if (!className) throw new Error('Класс не выбран');
+
+    const dayKeys = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const dayKey = dayKeys[tomorrow.getDay()];
+    const lessons = (dayKey === 'sun' ? [] : (((schedule.lessons || {})[className] || {})[dayKey] || []))
+      .filter((x) => !x.hidden)
+      .slice()
+      .sort((a, b) => (Number(a.n) || 0) - (Number(b.n) || 0));
+    const bells = dayKey === 'sun' ? [] : ((dayKey === 'sat' ? (schedule.bells || {}).saturday : (schedule.bells || {}).weekday) || []);
+
+    if (!lessons.length) {
+      return { forDate, computedAt: now.getTime(), className, items: [], noLessons: true };
+    }
+
+    if (Store.studentId() === -1) throw new Error('Нужно войти в аккаунт');
+    const cutoff = new Date(now);
+    cutoff.setDate(cutoff.getDate() - 60);
+    cutoff.setHours(0, 0, 0, 0);
+
+    const entries = await fetchDairyByWeeks(cutoff, now);
+    const withHomework = entries.filter((e) => e && e.homework && String(e.homework).trim() && e.date && e.date >= cutoff && e.date <= now);
+    const bySubject = new Map();
+    withHomework.forEach((e) => {
+      const k = hwNormalizeSubject(e.subjectName);
+      if (!bySubject.has(k)) bySubject.set(k, []);
+      bySubject.get(k).push(e);
+    });
+
+    const items = lessons.map((lesson) => {
+      const bell = bells.find((b) => Number(b.n) === Number(lesson.n));
+      const norm = hwNormalizeSubject(lesson.subject);
+      let candidates = bySubject.get(norm) || [];
+      if (!candidates.length && norm.length >= 3) {
+        candidates = withHomework.filter((e) => {
+          const n2 = hwNormalizeSubject(e.subjectName);
+          return n2.indexOf(norm) >= 0 || norm.indexOf(n2) >= 0;
+        });
+      }
+      let best = null;
+      candidates.forEach((e) => {
+        if (!best || e.date.getTime() > best.date.getTime() ||
+          (e.date.getTime() === best.date.getTime() && e.lessonNumber > best.lessonNumber)) best = e;
+      });
+      const base = {
+        lessonNumber: Number(lesson.n) || 0,
+        subject: lesson.subject || '',
+        teacher: lesson.teacher || null,
+        room: lesson.room || null,
+        start: bell ? bell.start : null,
+        end: bell ? bell.end : null,
+        homework: '',
+        found: false,
+        givenDate: 0,
+        sourceDate: 0,
+        sourceLessonNumber: 0,
+        sourceSubjectId: null,
+      };
+      if (best) {
+        base.homework = best.homework;
+        base.found = true;
+        base.givenDate = best.date.getTime();
+        base.sourceDate = best.date.getTime();
+        base.sourceLessonNumber = best.lessonNumber;
+        base.sourceSubjectId = best.subjectId;
+      }
+      return base;
+    });
+
+    return { forDate, computedAt: Date.now(), className, items, noLessons: false };
+  }
+
+  function hwStageProgress() {
+    const idx = Math.max(0, Math.min(HW_STAGES.length - 1, S.hw.stage));
+    return Math.round(Math.max(0.08, Math.min(1, (idx + 1) / HW_STAGES.length)) * 100);
+  }
+  function hwUpdateStageDom() {
+    const st = $('hwStageText');
+    if (st) st.textContent = HW_STAGES[Math.max(0, Math.min(HW_STAGES.length - 1, S.hw.stage))];
+    const bar = $('hwProgressBar');
+    if (bar) bar.style.width = hwStageProgress() + '%';
+  }
+  function hwStartStageTimer() {
+    const HW = S.hw;
+    if (HW.timer) clearInterval(HW.timer);
+    HW.timer = setInterval(() => {
+      if (S.hw.stage < HW_STAGES.length - 1) S.hw.stage += 1;
+      hwUpdateStageDom();
+    }, 950);
+  }
+  function hwPaintActive() {
+    if (S.route.screen === 'homework' && typeof S.hw.paint === 'function') S.hw.paint();
+  }
+  function runHwProcess() {
+    const HW = S.hw;
+    if (HW.loading) return;
+    HW.loading = true;
+    HW.error = null;
+    HW.stage = 0;
+    hap().medium();
+    hwStartStageTimer();
+    hwPaintActive();
+    const started = Date.now();
+    (async () => {
+      try {
+        const result = await processHwTomorrow();
+        const elapsed = Date.now() - started;
+        if (elapsed < HW_MIN_MS) await new Promise((r) => setTimeout(r, HW_MIN_MS - elapsed));
+        Store.setHwTomorrow(result);
+        HW.data = result;
+        hap().medium();
+      } catch (e) {
+        const elapsed = Date.now() - started;
+        if (elapsed < HW_MIN_MS) await new Promise((r) => setTimeout(r, HW_MIN_MS - elapsed));
+        HW.error = (e && e.message) || 'Не удалось выполнить обработку';
+        hap().error();
+      } finally {
+        if (HW.timer) { clearInterval(HW.timer); HW.timer = null; }
+        HW.loading = false;
+        hwPaintActive();
+      }
+    })();
+  }
+  function openHomeworkScreen() {
+    const cur = TABS.indexOf(S.route.screen) >= 0 ? S.route.screen : (S.route.tab || 'dairy');
+    const tab = TABS.indexOf(cur) >= 0 ? cur : 'dairy';
+    hap().medium();
+    go({ screen: 'homework', tab: tab, back: { screen: tab, tab: tab } });
+  }
+
+  function screenHomework(root) {
+    const HW = S.hw;
+    if (!HW.data) HW.data = loadSavedHwTomorrow();
+    if (HW.data && HW.data.forDate !== U.dateKey(hwTomorrowStart())) {
+      HW.data = null;
+      Store.setHwTomorrow(null);
+    }
+    const wrap = el('div', 'hw-screen');
+    root.appendChild(wrap);
+    const statusBox = el('div', 'hw-status');
+    const bodyBox = el('div', 'hw-body');
+    wrap.appendChild(statusBox);
+    wrap.appendChild(bodyBox);
+
+    function paint() {
+      HW.data = HW.data || loadSavedHwTomorrow();
+      setSubFor('homework', hwTomorrowLabel());
+      hwSetGlow(HW.loading);
+
+      statusBox.innerHTML = '';
+      const runBtn = el('button', 'btn hw-run-btn');
+      if (HW.loading) {
+        runBtn.disabled = true;
+        runBtn.innerHTML = '<span class="spin light"></span><span>ИИ собирает домашку…</span>';
+      } else {
+        runBtn.innerHTML = icon('homework', 18) + '<span>Выполнить обработку</span>';
+        runBtn.onclick = () => runHwProcess();
+      }
+      statusBox.appendChild(runBtn);
+      statusBox.appendChild(el('div', 'hw-hint',
+        Store.hwAuto()
+          ? 'Автосбор включён: обработка запускается сама при открытии экрана'
+          : 'ИИ берёт расписание на завтра и ищет последнюю домашку по каждому предмету за 60 дней'));
+
+      bodyBox.innerHTML = '';
+      const data = HW.data;
+
+      if (HW.error) {
+        const err = el('div', 'card hw-empty');
+        err.innerHTML = '<div class="hw-error-title">Не удалось выполнить обработку</div>' +
+          '<div class="hw-empty-text">' + esc(HW.error) + '</div>';
+        const retry = el('button', 'btn secondary', 'Повторить');
+        retry.style.marginTop = '12px';
+        retry.onclick = () => runHwProcess();
+        err.appendChild(retry);
+        bodyBox.appendChild(err);
+      } else if (HW.loading) {
+        const ai = el('div', 'card hw-ai');
+        ai.innerHTML = '<span class="hw-badge">ИИ-сбор домашки</span>' +
+          '<div class="hw-ai-title">ИИ собирает домашку</div>' +
+          '<div class="hw-ai-stage" id="hwStageText">' + esc(HW_STAGES[Math.min(HW.stage, HW_STAGES.length - 1)]) + '</div>' +
+          '<div class="progress"><i id="hwProgressBar" style="width:' + hwStageProgress() + '%"></i></div>' +
+          '<div class="hw-ai-note">Анализирую расписание и дневник — это займёт пару секунд</div>';
+        bodyBox.appendChild(ai);
+      } else if (!data) {
+        bodyBox.appendChild(el('div', 'card hw-empty',
+          '<div class="hw-empty-title">Обработка ещё не запускалась</div>' +
+          '<div class="hw-empty-text">Нажмите «Выполнить обработку» — приложение возьмёт расписание на завтра и найдёт последнюю домашку по каждому предмету за последние 60 дней.</div>'));
+      } else if (data.noLessons || !data.items || !data.items.length) {
+        bodyBox.appendChild(el('div', 'card hw-empty',
+          '<div class="hw-empty-title">На завтра уроков нет</div>' +
+          '<div class="hw-empty-text">В расписании на завтра пусто — домашка не задана.</div>'));
+      } else {
+        const found = data.items.filter((x) => x.found).length;
+        const stats = el('div', 'hw-stats');
+        stats.innerHTML = '<span class="hw-badge">' + found + ' из ' + data.items.length + ' с домашкой</span>' +
+          (data.computedAt ? '<span class="hw-time">обработано в ' + new Date(data.computedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + '</span>' : '');
+        bodyBox.appendChild(stats);
+        bodyBox.appendChild(el('div', 'hw-section-label', 'Уроки на завтра'));
+
+        const list = el('div', 'hw-list stagger');
+        data.items.forEach((item) => {
+          const card = el('div', 'card hw-card');
+          const slot = [item.start, item.end].filter(Boolean).join('–');
+          const meta = [item.teacher, item.room ? 'каб. ' + item.room : ''].filter(Boolean).join(' · ');
+          const canCheck = item.found && item.sourceSubjectId != null;
+          const entry = canCheck ? hwSourceEntry(item) : null;
+          const done = canCheck && Store.isHwDone(entry);
+          const given = item.givenDate ? new Date(item.givenDate) : null;
+          card.innerHTML =
+            '<div class="hw-num' + (item.found ? ' found' : '') + '">' + esc(item.lessonNumber) + '</div>' +
+            '<div class="hw-main">' +
+              '<div class="hw-subj-row"><span class="hw-subj">' + esc(item.subject) + '</span>' +
+                (slot ? '<span class="hw-slot">' + esc(slot) + '</span>' : '') + '</div>' +
+              (meta ? '<div class="hw-meta">' + esc(meta) + '</div>' : '') +
+              (item.found
+                ? '<div class="hw-homework">' + esc(item.homework) + '</div>' +
+                  (given ? '<div class="hw-given">задано ' + given.getDate() + ' ' + U.MONTHS[given.getMonth()] + '</div>' : '')
+                : '<div class="hw-nohome">нет задания</div>') +
+            '</div>' +
+            (canCheck ? '<button class="hwcheck hw-check-btn' + (done ? ' on' : '') + '" aria-label="Домашка сделана">' + icon('check', 18) + '</button>' : '');
+          if (canCheck) {
+            const btn = card.querySelector('.hw-check-btn');
+            btn.onclick = (e) => {
+              e.stopPropagation();
+              Store.toggleHw(entry);
+              const nowDone = Store.isHwDone(entry);
+              if (nowDone) { hap().success(); btn.classList.add('pop'); if (window.FX) window.FX.confetti(e.clientX, e.clientY); }
+              else hap().light();
+              btn.classList.toggle('on', nowDone);
+              setTimeout(() => btn.classList.remove('pop'), 460);
+            };
+          }
+          list.appendChild(card);
+        });
+        bodyBox.appendChild(list);
+      }
+
+      const exitWrap = el('div', 'hw-exit');
+      const exitBtn = el('button', 'btn secondary hw-exit-btn');
+      exitBtn.innerHTML = icon('logout', 17) + '<span>Выйти из этого режима</span>';
+      exitBtn.onclick = () => {
+        Store.setHwTomorrow(null);
+        HW.data = null;
+        HW.error = null;
+        hap().light();
+        back();
+      };
+      exitWrap.appendChild(exitBtn);
+      exitWrap.appendChild(el('div', 'hw-exit-hint', 'Выход из режима удаляет результат обработки'));
+      bodyBox.appendChild(exitWrap);
+    }
+
+    S.hw.paint = paint;
+    paint();
+    hwUpdateStageDom();
+    if (!HW.data && !HW.loading && !HW.error && Store.hwAuto()) {
+      setTimeout(() => { if (S.route.screen === 'homework' && !HW.data && !HW.loading && !HW.error) runHwProcess(); }, 0);
+    }
+  }
+
+  // Жест: потяните нижний бар вверх — откроется «Домашка на завтра».
+  function hwHintEl() {
+    let h = $('hwPullHint');
+    if (!h) {
+      h = el('div', 'hw-pull-hint');
+      h.id = 'hwPullHint';
+      h.innerHTML = '<span class="ico">' + icon('up', 16) + '</span><span class="txt">Потяните вверх сильнее</span>';
+      document.body.appendChild(h);
+    }
+    return h;
+  }
+  function initHwGesture() {
+    const bar = $('tabbar');
+    if (!bar || bar.dataset.hwBound === '1') return;
+    bar.dataset.hwBound = '1';
+    let startY = null;
+    let startX = null;
+    let pointerId = null;
+    let pull = 0;
+    let pullStep = 0;
+    let dragging = false;
+    let suppressClick = false;
+    const threshold = () => Math.min(150, Math.max(90, window.innerHeight * 0.16));
+    const resetVisual = (animate) => {
+      bar.style.transition = animate ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
+      bar.style.transform = '';
+      const hint = $('hwPullHint');
+      if (hint) hint.classList.remove('show', 'ready');
+      pull = 0;
+      pullStep = 0;
+      dragging = false;
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      startY = null;
+      startX = null;
+      pointerId = null;
+    };
+    const onMove = (e) => {
+      if (startY == null || (pointerId != null && e.pointerId !== pointerId)) return;
+      const dx = Math.abs(e.clientX - startX);
+      const dy = startY - e.clientY;
+      if (!dragging && dy < 8 && dx < 12) return;
+      if (!dragging && dx > dy) {
+        cleanup();
+        resetVisual(false);
+        return;
+      }
+      dragging = true;
+      pull = Math.max(0, Math.min(1, dy / threshold()));
+      const step = Math.floor(pull * 6);
+      if (pull > 0 && step > pullStep) hap().light();
+      pullStep = step;
+      bar.style.transition = 'none';
+      bar.style.transform = 'translateX(-50%) translateY(' + (-pull * 22) + 'px)';
+      const hint = hwHintEl();
+      hint.classList.add('show');
+      hint.classList.toggle('ready', pull >= 0.92);
+      const txt = hint.querySelector('.txt');
+      if (txt) txt.textContent = pull >= 0.92 ? 'Отпустите — открою домашку' : 'Потяните вверх сильнее';
+      e.preventDefault();
+    };
+    const finish = (fire) => {
+      const open = fire && dragging && pull >= 0.92;
+      if (dragging) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 80);
+      }
+      cleanup();
+      resetVisual(true);
+      if (open) openHomeworkScreen();
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    bar.addEventListener('pointerdown', (e) => {
+      if (TABS.indexOf(S.route.screen) < 0) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      startY = e.clientY;
+      startX = e.clientX;
+      pointerId = e.pointerId;
+      pull = 0;
+      pullStep = 0;
+      dragging = false;
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    });
+    bar.addEventListener('click', (e) => {
+      if (!suppressClick) return;
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClick = false;
+    }, true);
+  }
+
+  // Анонс новой функции после загрузки дневника (один раз).
+  let hwIntroTimer = null;
+  function scheduleHwIntro() {
+    if (Store.hwIntroSeen() || $('hwIntro')) return;
+    clearTimeout(hwIntroTimer);
+    hwIntroTimer = setTimeout(() => {
+      if (S.route.screen !== 'dairy') return;
+      if (Store.hwIntroSeen() || $('hwIntro')) return;
+      showHwIntro();
+    }, 550);
+  }
+  function hwIntroFeat(ico, title, sub) {
+    return '<div class="hw-feat"><div class="hw-feat-ico">' + icon(ico, 19) + '</div>' +
+      '<div><div class="hw-feat-title">' + esc(title) + '</div><div class="hw-feat-sub">' + esc(sub) + '</div></div></div>';
+  }
+  function showHwIntro() {
+    if ($('hwIntro')) return;
+    const ov = el('div', 'hw-intro');
+    ov.id = 'hwIntro';
+    ov.innerHTML =
+      '<div class="hw-intro-shell">' +
+        '<div class="hw-intro-card" role="dialog" aria-modal="true" aria-label="Домашка на завтра">' +
+          '<div class="hw-intro-top">' +
+            '<span class="hw-badge">НОВОЕ</span>' +
+            '<button class="hw-intro-close" id="hwIntroClose" aria-label="Закрыть">' + icon('close', 16) + '</button>' +
+          '</div>' +
+          '<div class="hw-intro-title">Домашка на завтра</div>' +
+          '<div class="hw-intro-text">Теперь уроки и задания на завтра — в один жест. Потяните нижний бар вверх, и приложение само соберёт всё, что задали.</div>' +
+          '<div class="hw-demo">' +
+            '<div class="hw-demo-rows">' +
+              '<div class="hw-demo-row">' + icon('schedule', 14) + '<span>Завтра · 6 уроков</span></div>' +
+              '<div class="hw-demo-row">' + icon('sparkles', 14) + '<span>Домашка найдена</span></div>' +
+            '</div>' +
+            '<div class="hw-demo-label">' + icon('up', 16) + '<span>Потяните бар вверх</span></div>' +
+            '<div class="hw-demo-bar"><i class="on"></i><i></i><i></i><i></i><i></i></div>' +
+          '</div>' +
+          '<div class="hw-intro-feats">' +
+            hwIntroFeat('schedule', 'Расписание на завтра', 'Завтрашние уроки подтягиваются автоматически') +
+            hwIntroFeat('sparkles', 'ИИ ищет домашку', 'Последнее задание по каждому предмету за 60 дней') +
+            hwIntroFeat('check', 'Галочки «сделано»', 'Отмечайте выполненное — прогресс общий с дневником') +
+          '</div>' +
+          '<button class="btn hw-intro-try" id="hwIntroTry">' + icon('up', 18) + '<span>Попробовать</span></button>' +
+          '<button class="hw-intro-later" id="hwIntroLater">Позже</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    hap().light();
+    const close = () => {
+      Store.setHwIntroSeen();
+      ov.classList.remove('show');
+      document.removeEventListener('keydown', onKey);
+      setTimeout(() => ov.remove(), 200);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    $('hwIntroClose').onclick = close;
+    $('hwIntroLater').onclick = close;
+    $('hwIntroTry').onclick = () => {
+      Store.setHwIntroSeen();
+      ov.remove();
+      document.removeEventListener('keydown', onKey);
+      openHomeworkScreen();
+    };
+    requestAnimationFrame(() => ov.classList.add('show'));
   }
 
   // ---------------- расписание ----------------
@@ -1392,6 +1894,10 @@
         '<div class="ri-body"><div class="ri-title">Тактильная отдача</div>' +
         '<div class="ri-sub">Лёгкая на навигацию, двойная на ошибку</div></div>' +
         '<input type="checkbox" id="hapOn" class="switch" ' + (Store.hapticsOn() ? 'checked' : '') + '></label>' +
+      '<label class="row-item"><div class="ri-ico">' + icon('homework', 19) + '</div>' +
+        '<div class="ri-body"><div class="ri-title">Автоматический сбор домашки</div>' +
+        '<div class="ri-sub">Запускать обработку при открытии экрана</div></div>' +
+        '<input type="checkbox" id="hwAutoOn" class="switch" ' + (Store.hwAuto() ? 'checked' : '') + '></label>' +
       row('marks', 'Предметы', 'Скрытие, избранное и порядок', '', 'subjects') +
       row('bell', 'Напоминание о домашке', 'Вечером, если что-то не отмечено', Store.reminderTime(), 'reminder');
     root.appendChild(uiCard);
@@ -1399,6 +1905,11 @@
       Store.setHaptics(e.target.checked);
       if (e.target.checked) hap().medium();
       toast(e.target.checked ? 'Тактильная отдача включена' : 'Выключена');
+    };
+    $('hwAutoOn').onchange = (e) => {
+      Store.setHwAuto(e.target.checked);
+      if (e.target.checked) hap().light();
+      toast(e.target.checked ? 'Автосбор домашки включён' : 'Автосбор домашки выключен');
     };
     uiCard.querySelector('[data-act="subjects"]').onclick = () => { hap().light(); go({ screen: 'subjects', tab: 'settings', back: { screen: 'settings', tab: 'marks' } }); };
     uiCard.querySelector('[data-act="reminder"]').onclick = openReminderSheet;
@@ -1420,7 +1931,7 @@
 
     root.appendChild(el('div', 'section', 'О приложении'));
     const about = el('div', 'card rows');
-    about.innerHTML = row('info', 'Версия', '3.2 · ios26', '', '') +
+    about.innerHTML = row('info', 'Версия', '3.2.2 · ios26', '', '') +
       row('download', 'Релизы и APK', 'github.com/Bossbabos354/lintech-diary', '↗', 'releases') +
       row('logout', 'Выйти из аккаунта', '', '', 'logout');
     root.appendChild(about);
@@ -1830,7 +2341,11 @@
   function logout() {
     Store.clearAccount();
     ['diary_user_id'].forEach(Store.del);
+    Store.setHwTomorrow(null);
     S.subjects = null; S.schedule = null; S.diary.clear(); S.user = null; S.search = null;
+    S.hw = { data: null, loading: false, stage: 0, error: null, timer: null, paint: null };
+    const g = $('hwGlow');
+    if (g) g.classList.remove('show');
     showLogin();
   }
 
@@ -1839,6 +2354,7 @@
     $('app').hidden = false;
     S.route = { screen: 'dairy', tab: 'dairy' };
     S.weekOffset = 0;
+    initHwGesture();
     render();
     if (window.FX) window.FX.pullToRefresh($('content'), refreshCurrent);
     setTimeout(() => { loadSchedule(false).catch(() => {}); }, 800);
@@ -1982,8 +2498,11 @@
   async function boot() {
     applyTheme();
     if (window.FX) window.FX.initPWA();
-    const m = /[?&]tab=(dairy|schedule|marks|goals|events)/.exec(location.search);
-    if (m) S.route = { screen: m[1], tab: m[1] };
+    const m = /[?&]tab=(dairy|schedule|marks|goals|events|homework)/.exec(location.search);
+    if (m) {
+      if (m[1] === 'homework') S.route = { screen: 'homework', tab: 'dairy', back: { screen: 'dairy', tab: 'dairy' } };
+      else S.route = { screen: m[1], tab: m[1] };
+    }
     const hasCreds = !!(Store.login() && Store.password());
     // Сначала показываем последние сохранённые данные, сеть догружается в фоне.
     seedFromCache();
@@ -2017,7 +2536,7 @@
   }
 
   // отладка и тесты
-  window.LT28 = { state: S, go, render, showApp, showLogin };
+  window.LT28 = { state: S, go, render, showApp, showLogin, openHomework: openHomeworkScreen };
 
   boot();
 })();

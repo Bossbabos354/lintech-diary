@@ -76,7 +76,15 @@
   // ---------------- View Transitions ----------------
   function transition(fn) {
     if (document.startViewTransition && !reduce()) {
-      try { return document.startViewTransition(fn); } catch (e) {}
+      try {
+        const t = document.startViewTransition(fn);
+        if (t) {
+          if (t.ready && t.ready.catch) t.ready.catch(() => {});
+          if (t.finished && t.finished.catch) t.finished.catch(() => {});
+          if (t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => {});
+        }
+        return t;
+      } catch (e) {}
     }
     fn();
   }
