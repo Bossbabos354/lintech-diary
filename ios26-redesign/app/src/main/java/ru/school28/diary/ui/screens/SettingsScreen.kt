@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +92,7 @@ import ru.school28.diary.glass.GlassScreenScaffold
 import ru.school28.diary.glass.GlassSettingsRow
 import ru.school28.diary.glass.GlassSwitch
 import ru.school28.diary.glass.GlassTextField
+import ru.school28.diary.glass.PROJECT_CREDIT
 import ru.school28.diary.glass.SectionLabel
 
 private data class ThemeOption(
@@ -121,6 +124,7 @@ fun SettingsScreen(
     var appLock by remember { mutableStateOf(Prefs.isAppLockEnabled(ctx)) }
     var hapticsOn by remember { mutableStateOf(Prefs.isHapticsOn(ctx)) }
     var homeworkAuto by remember { mutableStateOf(Prefs.isHomeworkAuto(ctx)) }
+    var newYearOn by remember { mutableStateOf(Prefs.isNewYearEnabled(ctx)) }
     var notifEnabled by remember { mutableStateOf(Prefs.isNotifEnabled(ctx)) }
     var notifInterval by remember { mutableStateOf(Prefs.getNotifIntervalMin(ctx)) }
     var quietEnabled by remember { mutableStateOf(Prefs.isQuietEnabled(ctx)) }
@@ -326,6 +330,22 @@ fun SettingsScreen(
                         onCheckedChange = { enabled ->
                             homeworkAuto = enabled
                             Prefs.setHomeworkAuto(ctx, enabled)
+                        },
+                        dividerAfter = true,
+                    )
+                    SwitchSettingRow(
+                        icon = Icons.Rounded.AcUnit,
+                        title = "Новогоднее оформление",
+                        subtitle = "Снег, гирлянда и праздничное настроение",
+                        checked = newYearOn,
+                        onCheckedChange = { enabled ->
+                            newYearOn = enabled
+                            Prefs.setNewYearEnabled(ctx, enabled)
+                            Toast.makeText(
+                                ctx,
+                                if (enabled) "Новогоднее оформление включено" else "Новогоднее оформление выключено",
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         },
                         dividerAfter = false,
                     )
@@ -604,7 +624,18 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         height = 46.dp,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = PROJECT_CREDIT,
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                    )
+                    Spacer(Modifier.height(2.dp))
                 }
             }
         }

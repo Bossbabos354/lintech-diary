@@ -80,6 +80,8 @@ import ru.school28.diary.glass.Glass
 import ru.school28.diary.glass.GlassTabBar
 import ru.school28.diary.glass.GlassTabItem
 import ru.school28.diary.glass.GlassTopBar
+import ru.school28.diary.glass.NewYearGarland
+import ru.school28.diary.glass.NewYearSnow
 import ru.school28.diary.glass.PullWordmark
 import ru.school28.diary.ui.screens.CriticalSubjectsScreen
 import ru.school28.diary.ui.screens.DairyScreen
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
         val ctx = LocalContext.current
         val colors = Glass.colors
         val lifecycleOwner = LocalLifecycleOwner.current
+        val newYearEnabled = Prefs.isNewYearEnabled(ctx)
 
         var tab by remember { mutableIntStateOf(initialTab.coerceIn(0, 4)) }
         var settingsOpen by remember { mutableStateOf(initialTab == 5) }
@@ -180,6 +183,13 @@ class MainActivity : ComponentActivity() {
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
+                if (newYearEnabled) {
+                    NewYearGarland(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                    )
+                }
                 // Полоса, которая открывается, когда панель уезжает вниз.
                 Box(
                     Modifier
@@ -230,6 +240,7 @@ class MainActivity : ComponentActivity() {
                                     focusEntry = focusEntry,
                                     focusVersion = focusVersion,
                                     onFocusConsumed = { focusEntry = null },
+                                    newYearEnabled = newYearEnabled,
                                     onReady = {
                                         if (!introChecked) {
                                             introChecked = true
@@ -504,6 +515,10 @@ class MainActivity : ComponentActivity() {
                         homeworkOpen = true
                     },
                 )
+            }
+
+            if (newYearEnabled) {
+                NewYearSnow(Modifier.fillMaxSize())
             }
         }
 

@@ -79,6 +79,7 @@ import ru.school28.diary.glass.GlassButton
 import ru.school28.diary.glass.GlassCard
 import ru.school28.diary.glass.GlassProgressBar
 import ru.school28.diary.glass.GlassShape
+import ru.school28.diary.glass.PROJECT_CREDIT
 import ru.school28.diary.ui.GoalMath
 import java.util.Calendar
 import kotlin.math.hypot
@@ -432,6 +433,13 @@ fun TerminalSplash(lines: List<StatusLine>, progress: Float) {
             Text(
                 text = "пожалуйста, подождите",
                 color = colors.textTertiary,
+                fontSize = 10.sp,
+                modifier = Modifier.graphicsLayer { this.alpha = alpha },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = PROJECT_CREDIT,
+                color = colors.textSecondary,
                 fontSize = 10.sp,
                 modifier = Modifier.graphicsLayer { this.alpha = alpha },
             )

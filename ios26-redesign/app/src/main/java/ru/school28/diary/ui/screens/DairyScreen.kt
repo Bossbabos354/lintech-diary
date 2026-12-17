@@ -89,6 +89,7 @@ import ru.school28.diary.glass.GlassSkeletonCard
 import ru.school28.diary.glass.GlassSurface
 import ru.school28.diary.glass.GradientAvatar
 import ru.school28.diary.glass.MarkBadge
+import ru.school28.diary.glass.NewYearBanner
 import ru.school28.diary.glass.StaggeredAppear
 import ru.school28.diary.glass.rememberPullRefreshConnection
 import ru.school28.diary.ui.HomeworkChecklist
@@ -107,6 +108,7 @@ fun DairyScreen(
     focusVersion: Int = 0,
     onFocusConsumed: () -> Unit = {},
     onReady: () -> Unit = {},
+    newYearEnabled: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val colors = Glass.colors
@@ -229,6 +231,12 @@ fun DairyScreen(
                 subtitle = if (weekLabel.isEmpty()) "Загрузка недели…" else weekLabel,
                 modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
             )
+        }
+
+        if (newYearEnabled) {
+            item(key = "new_year") {
+                NewYearBanner()
+            }
         }
 
         item(key = "week") {

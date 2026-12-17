@@ -8,7 +8,7 @@
 
 <a href="https://bossbabos354.github.io/lintech-diary/"><img alt="Сайт" src="https://img.shields.io/badge/Сайт-открыть-5A5AF2?style=for-the-badge"></a>
 <a href="https://bossbabos354.github.io/lintech-diary/diary/"><img alt="Веб-версия" src="https://img.shields.io/badge/Веб--версия-дневник-9D6BFF?style=for-the-badge"></a>
-<a href="https://github.com/Bossbabos354/lintech-diary/releases/latest"><img alt="Скачать APK" src="https://img.shields.io/badge/Android-3.1-2EBE72?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/Bossbabos354/lintech-diary/releases/latest"><img alt="Скачать APK" src="https://img.shields.io/badge/Android-3.3-2EBE72?style=for-the-badge&logo=android&logoColor=white"></a>
 <a href="https://github.com/Bossbabos354/lintech-diary/releases"><img alt="Релизы" src="https://img.shields.io/badge/Релизы-все%20версии-111219?style=for-the-badge&logo=github&logoColor=white"></a>
 
 </div>
@@ -21,6 +21,8 @@
 оценки, домашние задания и расписание и показывает их в аккуратном интерфейсе
 с дизайном в духе iOS 26: стеклянные карточки, мягкие анимации, светлая,
 тёмная и «книжная» темы.
+
+> **Сделано как проект · Яровиков Сергей 10Е**
 
 Один и тот же дневник доступен на трёх платформах:
 
