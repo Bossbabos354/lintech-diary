@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -61,6 +62,9 @@ import ru.school28.diary.glass.GlassCard
 import ru.school28.diary.glass.GlassShape
 import ru.school28.diary.glass.GlassSurface
 import ru.school28.diary.glass.GlassTextField
+import ru.school28.diary.glass.NewYearGarland
+import ru.school28.diary.glass.NewYearSnow
+import ru.school28.diary.glass.PROJECT_CREDIT
 
 class LoginActivity : ComponentActivity() {
 
@@ -84,6 +88,7 @@ class LoginActivity : ComponentActivity() {
     fun LoginScreen() {
         val ctx = LocalContext.current
         val colors = Glass.colors
+        val newYear = Prefs.isNewYearEnabled(ctx)
         var login by remember { mutableStateOf(Prefs.getLogin(ctx) ?: "") }
         var password by remember { mutableStateOf(Prefs.getPassword(ctx) ?: "") }
         var loading by remember { mutableStateOf(false) }
@@ -106,6 +111,9 @@ class LoginActivity : ComponentActivity() {
 
         Box(Modifier.fillMaxSize()) {
             AuroraBackground()
+            if (newYear) {
+                NewYearSnow(Modifier.fillMaxSize())
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -115,7 +123,16 @@ class LoginActivity : ComponentActivity() {
                     .padding(horizontal = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(46.dp))
+                if (newYear) {
+                    NewYearGarland(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp)
+                    )
+                    Spacer(Modifier.height(24.dp))
+                } else {
+                    Spacer(Modifier.height(46.dp))
+                }
                 Box(contentAlignment = Alignment.Center) {
                     Box(
                         Modifier
@@ -144,6 +161,15 @@ class LoginActivity : ComponentActivity() {
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.3.sp,
                 )
+                if (newYear) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "С Новым 2027 годом!",
+                        color = colors.warning,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 Spacer(Modifier.height(28.dp))
 
                 GlassCard(
@@ -267,6 +293,14 @@ class LoginActivity : ComponentActivity() {
                     text = "версия ${BuildConfig.VERSION_NAME}",
                     color = colors.textTertiary,
                     fontSize = 10.sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = PROJECT_CREDIT,
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(28.dp))
             }

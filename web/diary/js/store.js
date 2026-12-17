@@ -36,6 +36,7 @@
     hwIntro: 'lt_hw_intro_seen',
     pwaDismissed: 'lt_pwa_dismissed_at',
     pwaInstalled: 'lt_pwa_installed',
+    newYear: 'lt_new_year',
   };
 
   const Store = {
@@ -128,6 +129,10 @@
     setPwaDismissed: () => Store.set(KEYS.pwaDismissed, Date.now()),
     pwaInstalled: () => Store.get(KEYS.pwaInstalled, '0') === '1',
     setPwaInstalled: () => Store.set(KEYS.pwaInstalled, '1'),
+
+    // ---- новогоднее оформление ----
+    newYearOn: () => Store.get(KEYS.newYear, '1') === '1',
+    setNewYear: (v) => Store.set(KEYS.newYear, v ? '1' : '0'),
 
     // ---- комментарии к оценкам ----
     comments() { return Store.getJson(KEYS.comments, {}); },

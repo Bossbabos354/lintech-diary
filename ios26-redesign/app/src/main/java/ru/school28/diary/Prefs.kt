@@ -41,6 +41,7 @@ object Prefs {
     const val KEY_HOMEWORK_TOMORROW = "homework_tomorrow_json"
     const val KEY_HOMEWORK_AUTO = "homework_auto"
     const val KEY_HOMEWORK_INTRO_SEEN = "homework_intro_seen"
+    const val KEY_NEW_YEAR = "new_year_theme"
 
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
@@ -89,6 +90,14 @@ object Prefs {
 
     fun setHaptics(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HAPTICS, enabled).apply()
+    }
+
+    /** Новогоднее оформление: снег, гирлянда и праздничный баннер. */
+    fun isNewYearEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_NEW_YEAR, true)
+
+    fun setNewYearEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_NEW_YEAR, enabled).apply()
     }
 
     fun saveUserId(context: Context, userId: Int) {

@@ -1,9 +1,9 @@
 /* ЛинТех 28 — офлайн-оболочка и уведомления. Сеть в приоритете:
    обновления приходят сразу, кэш остаётся только запасным вариантом без связи. */
-const CACHE = 'lt28-shell-v14';
+const CACHE = 'lt28-shell-v15';
 const SHELL = [
-  './', './index.html', './css/app.css?v=10', './js/store.js?v=6', './js/api.js?v=3',
-  './js/fx.js?v=4', './js/ui.js?v=13', './manifest.json',
+  './', './index.html', './css/app.css?v=11', './js/store.js?v=7', './js/api.js?v=3',
+  './js/fx.js?v=4', './js/ui.js?v=14', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
 const ICON_URL = new URL('img/logo.png', self.registration.scope).href;

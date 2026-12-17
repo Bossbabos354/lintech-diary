@@ -416,6 +416,121 @@
     });
   }
 
+  // ---------------- новогоднее оформление ----------------
+  let nySnowRaf = 0;
+  let nySnowResize = null;
+  let nyFlakes = null;
+
+  function nyEnabled() { return Store.newYearOn(); }
+
+  function buildNyGarland() {
+    const palette = ['#ff5a6e', '#ffc857', '#5ad67d', '#6fb5ff', '#e68cff'];
+    const n = 15;
+    let bulbs = '';
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const x = 20 + t * 960;
+      const y = 10 + Math.sin(Math.PI * t) * 20;
+      const c = palette[i % palette.length];
+      bulbs += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7" fill="' + c + '" opacity=".2"/>' +
+        '<circle class="ny-bulb" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="' + c + '" style="animation-delay:' + (-i * 0.18).toFixed(2) + 's"/>';
+    }
+    return '<svg viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path d="M0 10 Q500 50 1000 10" fill="none" stroke="rgba(255,215,120,.65)" stroke-width="2"/>' + bulbs + '</svg>';
+  }
+
+  function stopNySnow() {
+    if (nySnowRaf) { cancelAnimationFrame(nySnowRaf); nySnowRaf = 0; }
+    if (nySnowResize) { window.removeEventListener('resize', nySnowResize); nySnowResize = null; }
+    const c = $('nySnow');
+    if (c) c.remove();
+    nyFlakes = null;
+  }
+
+  function startNySnow() {
+    const canvas = $('nySnow');
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    const resize = () => {
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    nySnowResize = resize;
+    const count = Math.max(24, Math.min(56, Math.round(w / 26)));
+    nyFlakes = Array.from({ length: count }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 1 + Math.random() * 2.2,
+      speed: 0.35 + Math.random() * 0.8,
+      sway: 0.5 + Math.random() * 1.1,
+      phase: Math.random() * 6.28,
+      alpha: 0.32 + Math.random() * 0.45,
+    }));
+    const draw = (now) => {
+      ctx.clearRect(0, 0, w, h);
+      const dark = document.documentElement.dataset.theme === 'dark';
+      const rgb = dark ? '255,255,255' : '111,143,232';
+      const t = now || 0;
+      for (let i = 0; i < nyFlakes.length; i++) {
+        const f = nyFlakes[i];
+        const x = (((f.x + Math.sin(t * 0.001 * f.sway + f.phase) * 0.018) % 1) + 1) % 1 * w;
+        const y = (((f.y + t * 0.00004 * f.speed) % 1) + 1) % 1 * h;
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(' + rgb + ',' + f.alpha + ')';
+        ctx.arc(x, y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    if (reduce) { draw(0); return; }
+    let last = 0;
+    const loop = (now) => {
+      if (!document.hidden && now - last > 33) {
+        draw(now);
+        last = now;
+      }
+      nySnowRaf = requestAnimationFrame(loop);
+    };
+    nySnowRaf = requestAnimationFrame(loop);
+  }
+
+  function applyNewYear() {
+    const on = Store.newYearOn();
+    document.body.classList.toggle('ny-on', on);
+    if (!on) {
+      stopNySnow();
+      const g = $('nyGarland');
+      if (g) g.remove();
+      return;
+    }
+    if (!$('nyGarland')) {
+      const g = el('div', 'ny-garland');
+      g.id = 'nyGarland';
+      g.setAttribute('aria-hidden', 'true');
+      g.innerHTML = buildNyGarland();
+      document.body.appendChild(g);
+    }
+    if (!$('nySnow')) {
+      const c = document.createElement('canvas');
+      c.id = 'nySnow';
+      c.className = 'ny-snow';
+      c.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(c);
+      startNySnow();
+    }
+  }
+
   // ---------------- навигация ----------------
   function go(route) {
     S.route = route;
@@ -569,6 +684,16 @@
 
   // ---------------- дневник ----------------
   function screenDairy(root) {
+    if (Store.newYearOn()) {
+      const ny = el('div', 'ny-banner');
+      ny.innerHTML =
+        '<div class="ny-banner-icon">' + icon('sparkles', 22) + '</div>' +
+        '<div class="ny-banner-body">' +
+          '<div class="ny-banner-title">С Новым 2027 годом!</div>' +
+          '<div class="ny-banner-sub">Пусть новый год принесёт только пятёрки, а домашка делается легко.</div>' +
+        '</div>';
+      root.appendChild(ny);
+    }
     const offset = S.weekOffset || 0;
     const { monday, sunday } = Diary.weekRange(offset);
     const bar = el('div', 'weekbar');
@@ -2121,6 +2246,10 @@
         '<div class="ri-body"><div class="ri-title">Автоматический сбор домашки</div>' +
         '<div class="ri-sub">Запускать обработку при открытии экрана</div></div>' +
         '<input type="checkbox" id="hwAutoOn" class="switch" ' + (Store.hwAuto() ? 'checked' : '') + '></label>' +
+      '<label class="row-item"><div class="ri-ico">' + icon('sparkles', 19) + '</div>' +
+        '<div class="ri-body"><div class="ri-title">Новогоднее оформление</div>' +
+        '<div class="ri-sub">Снег, гирлянда и праздничное настроение</div></div>' +
+        '<input type="checkbox" id="nyOn" class="switch" ' + (Store.newYearOn() ? 'checked' : '') + '></label>' +
       row('marks', 'Предметы', 'Скрытие, избранное и порядок', '', 'subjects') +
       row('bell', 'Напоминание о домашке', 'Вечером, если что-то не отмечено', Store.reminderTime(), 'reminder');
     root.appendChild(uiCard);
@@ -2133,6 +2262,12 @@
       Store.setHwAuto(e.target.checked);
       if (e.target.checked) hap().light();
       toast(e.target.checked ? 'Автосбор домашки включён' : 'Автосбор домашки выключен');
+    };
+    $('nyOn').onchange = (e) => {
+      Store.setNewYear(e.target.checked);
+      applyNewYear();
+      if (e.target.checked) hap().light();
+      toast(e.target.checked ? 'Новогоднее оформление включено' : 'Новогоднее оформление выключено');
     };
     uiCard.querySelector('[data-act="subjects"]').onclick = () => { hap().light(); go({ screen: 'subjects', tab: 'settings', back: { screen: 'settings', tab: 'marks' } }); };
     uiCard.querySelector('[data-act="reminder"]').onclick = openReminderSheet;
@@ -2154,7 +2289,8 @@
 
     root.appendChild(el('div', 'section', 'О приложении'));
     const about = el('div', 'card rows');
-    about.innerHTML = row('info', 'Версия', '3.2.2 · ios26', '', '') +
+    about.innerHTML = row('info', 'Версия', '3.3 · ios26', '', '') +
+      row('users', 'Проект', 'Сделано как проект · Яровиков Сергей 10Е', '', '') +
       row('download', 'Релизы и APK', 'github.com/Bossbabos354/lintech-diary', '↗', 'releases') +
       row('logout', 'Выйти из аккаунта', '', '', 'logout');
     root.appendChild(about);
@@ -2571,6 +2707,7 @@
       '<div class="logo"><img src="img/logo.png" alt="ЛинТех 28"></div>' +
       '<h1>ЛинТех 28</h1>' +
       '<div class="sub">Электронный дневник школы №28</div>' +
+      (Store.newYearOn() ? '<div class="ny-greeting">С Новым 2027 годом!</div>' : '') +
       '<div class="card" style="padding:18px">' +
         '<label class="muted" style="font-size:11px;font-weight:800">ЛОГИН</label>' +
         '<input class="field" id="lgLogin" autocapitalize="none" autocomplete="username" placeholder="Логин" style="margin-top:6px">' +
@@ -2579,7 +2716,8 @@
         '<button class="btn" id="lgBtn" style="margin-top:16px">Войти</button>' +
         '<div class="form-error" id="lgErr"></div>' +
       '</div>' +
-      '<div class="muted" style="text-align:center;margin-top:14px">Данные журнала идут через прокси</div>';
+      '<div class="muted" style="text-align:center;margin-top:14px">Данные журнала идут через прокси</div>' +
+      '<div class="ny-credit">Сделано как проект · Яровиков Сергей 10Е</div>';
 
     async function submit() {
       const login = $('lgLogin').value.trim();
@@ -2772,6 +2910,7 @@
 
   async function boot() {
     applyTheme();
+    applyNewYear();
     if (window.FX) window.FX.initPWA();
     initPwaUi();
     const m = /[?&]tab=(dairy|schedule|marks|goals|events|homework|notifications)/.exec(location.search);
