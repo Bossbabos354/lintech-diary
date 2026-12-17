@@ -300,12 +300,61 @@
     return [];
   }
 
+  // ---------------- web-уведомления ----------------
+  async function showWebNotification(title, opts) {
+    const o = opts || {};
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+      if ('serviceWorker' in navigator) {
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((r) => setTimeout(() => r(null), 1800)),
+        ]);
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, {
+            body: o.body || '',
+            icon: new URL('img/logo.png', document.baseURI).href,
+            badge: new URL('img/logo.png', document.baseURI).href,
+            tag: o.tag || undefined,
+            renotify: !!o.tag,
+            data: { url: o.url || './' },
+          });
+          return true;
+        }
+      }
+    } catch (e) {}
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body: o.body || '' });
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function updateNotifBadge() {
+    const btn = document.querySelector('#appbar [data-act="notifs"]');
+    if (!btn) return;
+    const unread = Store.unreadNotifs();
+    let dot = btn.querySelector('.dotbadge');
+    if (unread > 0) {
+      if (!dot) {
+        dot = document.createElement('i');
+        dot.className = 'dotbadge';
+        btn.appendChild(dot);
+      }
+      dot.textContent = unread > 99 ? '99+' : String(unread);
+    } else if (dot) {
+      dot.remove();
+    }
+  }
+
   function recordNewMarks(subjects) {
-    if (!Store.notifOn()) return;
+    if (!Store.notifOn()) return 0;
     const seenRaw = Store.get(Store.KEYS.seenMarks, '');
     const now = [];
     subjects.forEach((s) => s.marks.forEach((m) => { if (m.mark) now.push(s.subjectId + '|' + m.lessonId); }));
-    if (!seenRaw) { Store.set(Store.KEYS.seenMarks, JSON.stringify(now.slice(-2000))); return; }
+    if (!seenRaw) { Store.set(Store.KEYS.seenMarks, JSON.stringify(now.slice(-2000))); return 0; }
     let seen = [];
     try { seen = JSON.parse(seenRaw) || []; } catch (e) {}
     const set = new Set(seen);
@@ -318,14 +367,53 @@
     }));
     if (added.length) {
       Store.saveNotifs(added.concat(Store.notifs()));
-      if (window.Notification && Notification.permission === 'granted') {
-        try {
-          const n = new Notification('ЛинТех 28', { body: added.map((x) => x.title + ': ' + x.text).join('\n') });
-          setTimeout(() => n.close(), 6000);
-        } catch (e) {}
-      }
+      updateNotifBadge();
+      const first = added.slice(0, 3).map((x) => x.title + ': ' + x.text).join(' · ');
+      const body = added.length > 3 ? first + ' · и ещё ' + (added.length - 3) : first;
+      showWebNotification(added.length > 1 ? 'Новые оценки · ' + added.length : 'Новая оценка', {
+        body: body,
+        tag: 'lt-marks',
+        url: './?tab=notifications',
+      });
     }
     Store.set(Store.KEYS.seenMarks, JSON.stringify(now.slice(-2000)));
+    return added.length;
+  }
+
+  // Проверка новых оценок, пока открыта вкладка или установленное PWA.
+  // Без сервера/крона фоновый Web Push с закрытой вкладкой невозможен.
+  let marksPolling = false;
+  async function pollNewMarks() {
+    if (marksPolling) return 0;
+    if (!Store.notifOn()) return 0;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return 0;
+    if (Store.studentId() === -1) return 0;
+    marksPolling = true;
+    try {
+      const cid = await ensureClass();
+      const latest = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
+      if (latest.length || !S.subjects || !S.subjects.length) {
+        S.subjects = latest;
+        S.subjectsAt = Date.now();
+        Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: S.subjects });
+      }
+      const count = recordNewMarks(S.subjects || []);
+      if (count && S.route.screen === 'notifications') render();
+      return count;
+    } catch (e) {
+      return 0;
+    } finally {
+      marksPolling = false;
+    }
+  }
+
+  let marksWatchTimer = null;
+  function startMarkWatcher() {
+    if (marksWatchTimer) return;
+    marksWatchTimer = setInterval(() => { pollNewMarks(); }, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') pollNewMarks();
+    });
   }
 
   // ---------------- навигация ----------------
@@ -1040,11 +1128,11 @@
   // Анонс новой функции после загрузки дневника (один раз).
   let hwIntroTimer = null;
   function scheduleHwIntro() {
-    if (Store.hwIntroSeen() || $('hwIntro')) return;
+    if (Store.hwIntroSeen() || $('hwIntro')) { schedulePwaPrompt(1000); return; }
     clearTimeout(hwIntroTimer);
     hwIntroTimer = setTimeout(() => {
       if (S.route.screen !== 'dairy') return;
-      if (Store.hwIntroSeen() || $('hwIntro')) return;
+      if (Store.hwIntroSeen() || $('hwIntro')) { schedulePwaPrompt(1000); return; }
       showHwIntro();
     }, 550);
   }
@@ -1089,6 +1177,7 @@
       ov.classList.remove('show');
       document.removeEventListener('keydown', onKey);
       setTimeout(() => ov.remove(), 200);
+      schedulePwaPrompt(900);
     };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
@@ -1102,6 +1191,135 @@
       openHomeworkScreen();
     };
     requestAnimationFrame(() => ov.classList.add('show'));
+  }
+
+  // ---------------- установка PWA ----------------
+  let pwaPromptTimer = null;
+  const PWA_DISMISS_COOLDOWN = 5 * 24 * 60 * 60 * 1000;
+
+  function isIosDevice() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function isAndroidDevice() {
+    return /android/i.test(navigator.userAgent);
+  }
+  function pwaStandalone() {
+    return !!(window.FX && window.FX.isStandalone && window.FX.isStandalone());
+  }
+  function pwaInstallMode() {
+    if (pwaStandalone()) return null;
+    if (window.FX && window.FX.canInstallPrompt && window.FX.canInstallPrompt()) return 'prompt';
+    if (isIosDevice()) return 'ios';
+    if (isAndroidDevice()) return 'manual';
+    return null;
+  }
+  function pwaPromptAllowed() {
+    if (pwaStandalone() || Store.pwaInstalled()) return false;
+    const last = Store.pwaDismissedAt();
+    if (last && Date.now() - last < PWA_DISMISS_COOLDOWN) return false;
+    return true;
+  }
+  function hidePwaBanner() {
+    const b = $('pwaInstall');
+    if (!b) return;
+    b.classList.remove('show');
+    setTimeout(() => {
+      const cur = $('pwaInstall');
+      if (cur && !cur.classList.contains('show')) cur.remove();
+    }, 220);
+  }
+  function dismissPwaBanner() {
+    Store.setPwaDismissed();
+    hidePwaBanner();
+    hap().light();
+  }
+  function showPwaBanner(mode) {
+    if ($('pwaInstall')) return;
+    const b = el('div', 'pwa-banner');
+    b.id = 'pwaInstall';
+    const title = mode === 'prompt' ? 'Установить ЛинТех 28' : 'Установить на главный экран';
+    const sub = mode === 'prompt'
+      ? 'Дневник как приложение: иконка на главном экране и быстрый запуск'
+      : mode === 'ios'
+        ? 'Нажмите «Поделиться» → «На экран „Домой“» — дневник появится как приложение'
+        : 'Откройте меню браузера и выберите «Установить приложение» или «На главный экран»';
+    const btnLabel = mode === 'prompt' ? 'Установить' : 'Как установить';
+    b.innerHTML =
+      '<div class="pwa-banner-inner">' +
+        '<div class="pwa-banner-icon"><img src="img/logo.png" alt=""></div>' +
+        '<div class="pwa-banner-body">' +
+          '<div class="pwa-banner-title">' + esc(title) + '</div>' +
+          '<div class="pwa-banner-sub">' + esc(sub) + '</div>' +
+        '</div>' +
+        '<button class="pwa-banner-btn" id="pwaInstallBtn">' + esc(btnLabel) + '</button>' +
+        '<button class="pwa-banner-close" id="pwaInstallClose" aria-label="Закрыть">' + icon('close', 15) + '</button>' +
+      '</div>';
+    document.body.appendChild(b);
+    $('pwaInstallBtn').onclick = () => triggerPwaInstall();
+    $('pwaInstallClose').onclick = (e) => { e.stopPropagation(); dismissPwaBanner(); };
+    requestAnimationFrame(() => b.classList.add('show'));
+  }
+  function schedulePwaPrompt(delay) {
+    if (pwaPromptTimer) clearTimeout(pwaPromptTimer);
+    pwaPromptTimer = setTimeout(() => {
+      pwaPromptTimer = null;
+      if (S.route.screen !== 'dairy' || $('hwIntro') || $('pwaInstall')) return;
+      if (!pwaPromptAllowed()) return;
+      const mode = pwaInstallMode();
+      if (mode) showPwaBanner(mode);
+    }, delay == null ? 1000 : delay);
+  }
+  function openPwaInstallSheet() {
+    const ios = isIosDevice();
+    const steps = ios
+      ? [
+          'Нажмите кнопку «Поделиться» внизу Safari',
+          'Пролистайте и выберите «На экран „Домой“»',
+          'Нажмите «Добавить» — иконка появится на главном экране',
+        ]
+      : [
+          'Откройте меню браузера (три точки или значок в адресной строке)',
+          'Выберите «Установить приложение» или «На главный экран»',
+          'Подтвердите установку — дневник откроется как обычное приложение',
+        ];
+    openSheet(
+      '<h3>Установить на главный экран</h3>' +
+      '<div class="sub">' + (ios ? 'Safari на iPhone / iPad' : 'Chrome, Edge или другой браузер') + '</div>' +
+      '<div class="pwa-steps">' +
+        steps.map((t, i) => '<div class="pwa-step"><span class="pwa-step-num">' + (i + 1) + '</span><span>' + esc(t) + '</span></div>').join('') +
+      '</div>' +
+      '<button class="btn secondary" id="pwaSheetOk" style="margin-top:18px">Понятно</button>',
+      () => { $('pwaSheetOk').onclick = closeSheet; }
+    );
+  }
+  async function triggerPwaInstall() {
+    if (pwaStandalone()) { hidePwaBanner(); return; }
+    if (window.FX && window.FX.canInstallPrompt && window.FX.canInstallPrompt()) {
+      hap().medium();
+      const choice = await window.FX.promptInstall();
+      if (choice && choice.outcome === 'accepted') {
+        Store.setPwaInstalled();
+        hidePwaBanner();
+        toast('Приложение установлено');
+      } else {
+        Store.setPwaDismissed();
+        hidePwaBanner();
+      }
+      return;
+    }
+    hidePwaBanner();
+    Store.setPwaDismissed();
+    hap().light();
+    openPwaInstallSheet();
+  }
+  function initPwaUi() {
+    window.addEventListener('lt:pwa-available', () => schedulePwaPrompt(600));
+    window.addEventListener('lt:pwa-installed', () => {
+      Store.setPwaInstalled();
+      hidePwaBanner();
+      toast('Приложение установлено');
+    });
   }
 
   // ---------------- расписание ----------------
@@ -1880,12 +2098,17 @@
       row('palette', 'Оформление', 'Тема, фон и иконка', '', 'appearance') +
       row('bell', 'Уведомления', unread ? unread + ' новых' : 'оценки и напоминания', '', 'notifications') +
       row('download', 'Экспорт', 'Оценки, дневник и расписание', '', 'export') +
-      row('users', 'Класс', 'Для расписания и звонков', Store.className() || 'не выбран', 'class');
+      row('users', 'Класс', 'Для расписания и звонков', Store.className() || 'не выбран', 'class') +
+      (!pwaStandalone()
+        ? row('download', 'Установить приложение', 'На главный экран — быстрый запуск как приложение', '', 'install')
+        : '');
     root.appendChild(nav);
     nav.querySelector('[data-act="appearance"]').onclick = () => go({ screen: 'appearance', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
     nav.querySelector('[data-act="notifications"]').onclick = () => go({ screen: 'notifications', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
     nav.querySelector('[data-act="export"]').onclick = () => go({ screen: 'export', tab: 'settings', back: { screen: 'settings', tab: 'marks' } });
     nav.querySelector('[data-act="class"]').onclick = openClassSheet;
+    const installRow = nav.querySelector('[data-act="install"]');
+    if (installRow) installRow.onclick = () => { hap().light(); triggerPwaInstall(); };
 
     root.appendChild(el('div', 'section', 'Интерфейс'));
     const uiCard = el('div', 'card rows');
@@ -1984,12 +2207,21 @@
 
   function screenNotifications(root) {
     const on = Store.notifOn();
+    const hasNotif = 'Notification' in window;
+    const perm = hasNotif ? Notification.permission : 'unsupported';
+    const permText = perm === 'granted' ? 'Разрешены'
+      : perm === 'denied' ? 'Запрещены в браузере'
+        : perm === 'unsupported' ? 'Не поддерживаются браузером'
+          : 'Не запрошены';
     root.appendChild(el('div', 'section', 'Настройки'));
     const cfg = el('div', 'card rows');
     cfg.innerHTML =
       '<label class="row-item"><div class="ri-body"><div class="ri-title">Уведомления</div>' +
         '<div class="ri-sub">Новые оценки и домашние задания</div></div>' +
         '<input type="checkbox" id="nOn" class="switch" ' + (on ? 'checked' : '') + '></label>' +
+      '<div class="row-item"><div class="ri-body"><div class="ri-title">Разрешение браузера</div>' +
+        '<div class="ri-sub">' + esc(permText) + '</div></div>' +
+        (perm === 'default' ? '<button class="pill accent" id="nPerm">Разрешить</button>' : '') + '</div>' +
       '<div class="row-item"><div class="ri-body"><div class="ri-title">Тихие часы</div>' +
         '<div class="ri-sub">С ' + Store.get(Store.KEYS.quietFrom, '22') + ':00 до ' + Store.get(Store.KEYS.quietTo, '7') + ':00</div></div></div>' +
       '<div class="row-item"><div class="ri-body"><div class="ri-title">Дайджест</div>' +
@@ -1999,12 +2231,53 @@
             (h < 10 ? '0' + h : h) + ':00</option>').join('') +
         '</select></div>';
     root.appendChild(cfg);
-    $('nOn').onchange = (e) => {
+    $('nOn').onchange = async (e) => {
       Store.set(Store.KEYS.notifOn, e.target.checked ? '1' : '0');
-      if (e.target.checked && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-      toast(e.target.checked ? 'Уведомления включены' : 'Уведомления выключены');
+      if (e.target.checked) {
+        if ('Notification' in window && Notification.permission === 'default') {
+          try { await Notification.requestPermission(); } catch (err) {}
+        }
+        if ('Notification' in window && Notification.permission === 'granted') {
+          toast('Уведомления включены');
+          pollNewMarks();
+        } else if ('Notification' in window && Notification.permission === 'denied') {
+          toast('Уведомления запрещены в настройках браузера');
+        } else {
+          toast('Уведомления включены');
+        }
+      } else {
+        toast('Уведомления выключены');
+      }
+      if (S.route.screen === 'notifications') render();
+    };
+    const permBtn = $('nPerm');
+    if (permBtn) permBtn.onclick = async () => {
+      try { await Notification.requestPermission(); } catch (err) {}
+      if (S.route.screen === 'notifications') render();
     };
     $('nDigest').onchange = (e) => Store.set(Store.KEYS.digest, e.target.value);
+
+    root.appendChild(el('div', 'section', 'Проверка'));
+    const checkCard = el('div', 'card rows');
+    checkCard.innerHTML =
+      '<div class="row-item"><div class="ri-body"><div class="ri-title">Проверить новые оценки</div>' +
+      '<div class="ri-sub">Без сервера уведомления приходят, пока открыта вкладка или установленное приложение. Фоновый Web Push с закрытой вкладкой потребует сервер/крон.</div></div>' +
+      '<button class="pill accent" id="nCheck">Проверить</button></div>';
+    root.appendChild(checkCard);
+    $('nCheck').onclick = async (e) => {
+      const btn = e.currentTarget;
+      if (!Store.notifOn()) { toast('Сначала включите уведомления'); return; }
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        toast('Сначала разрешите уведомления в браузере');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Проверяю…';
+      hap().light();
+      const count = await pollNewMarks();
+      toast(count ? 'Новых оценок: ' + count : 'Новых оценок нет');
+      if (S.route.screen === 'notifications') render();
+    };
 
     root.appendChild(el('div', 'section', 'Новые оценки'));
     const list = el('div', 'card');
@@ -2279,8 +2552,10 @@
         const left = entries.filter((e) => !Store.isHwDone(e));
         Store.set(Store.KEYS.lastReminder, today);
         if (!left.length) return;
-        new Notification('Домашка на сегодня', {
+        showWebNotification('Домашка на сегодня', {
           body: 'Не отмечено: ' + left.length + ' из ' + entries.length + ' · ' + left.slice(0, 3).map((e) => e.subjectName).join(', '),
+          tag: 'lt-reminder',
+          url: './?tab=dairy',
         });
       } catch (e) {}
     };
@@ -2349,10 +2624,10 @@
     showLogin();
   }
 
-  function showApp() {
+  function showApp(keepRoute) {
     $('login').hidden = true;
     $('app').hidden = false;
-    S.route = { screen: 'dairy', tab: 'dairy' };
+    if (!keepRoute) S.route = { screen: 'dairy', tab: 'dairy' };
     S.weekOffset = 0;
     initHwGesture();
     render();
@@ -2498,9 +2773,11 @@
   async function boot() {
     applyTheme();
     if (window.FX) window.FX.initPWA();
-    const m = /[?&]tab=(dairy|schedule|marks|goals|events|homework)/.exec(location.search);
+    initPwaUi();
+    const m = /[?&]tab=(dairy|schedule|marks|goals|events|homework|notifications)/.exec(location.search);
     if (m) {
       if (m[1] === 'homework') S.route = { screen: 'homework', tab: 'dairy', back: { screen: 'dairy', tab: 'dairy' } };
+      else if (m[1] === 'notifications') S.route = { screen: 'notifications', tab: 'marks', back: { screen: 'marks', tab: 'marks' } };
       else S.route = { screen: m[1], tab: m[1] };
     }
     const hasCreds = !!(Store.login() && Store.password());
@@ -2527,16 +2804,20 @@
     net.catch(() => {});
     await new Promise((r) => setTimeout(r, hasCache ? 150 : 250));
     runOutro(() => {
-      if (hasCreds && Store.login()) showApp();
+      if (hasCreds && Store.login()) showApp(true);
       else showLogin();
       startReminder();
+      startMarkWatcher();
       Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
       Diary.getUchYear().then((y) => { if (y) Store.setUchYear(y); }).catch(() => {});
     });
   }
 
   // отладка и тесты
-  window.LT28 = { state: S, go, render, showApp, showLogin, openHomework: openHomeworkScreen };
+  window.LT28 = {
+    state: S, go, render, showApp, showLogin, openHomework: openHomeworkScreen,
+    pwaPrompt: () => schedulePwaPrompt(0), showPwaBanner, pollNewMarks, showWebNotification,
+  };
 
   boot();
 })();
