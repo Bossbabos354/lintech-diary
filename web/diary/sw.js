@@ -1,11 +1,27 @@
-/* ЛинТех 28 — офлайн-оболочка. Сеть в приоритете: обновления приходят сразу,
-   кэш остаётся только запасным вариантом без связи. */
-const CACHE = 'lt28-shell-v13';
+/* ЛинТех 28 — офлайн-оболочка и уведомления. Сеть в приоритете:
+   обновления приходят сразу, кэш остаётся только запасным вариантом без связи. */
+const CACHE = 'lt28-shell-v14';
 const SHELL = [
-  './', './index.html', './css/app.css?v=9', './js/store.js?v=5', './js/api.js?v=3',
-  './js/fx.js?v=3', './js/ui.js?v=12', './manifest.json',
+  './', './index.html', './css/app.css?v=10', './js/store.js?v=6', './js/api.js?v=3',
+  './js/fx.js?v=4', './js/ui.js?v=13', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
+const ICON_URL = new URL('img/logo.png', self.registration.scope).href;
+
+function notifyOptions(payload) {
+  const p = payload || {};
+  const opt = {
+    body: p.body || '',
+    icon: p.icon || ICON_URL,
+    badge: p.badge || ICON_URL,
+    data: { url: p.url || './' },
+  };
+  if (p.tag) {
+    opt.tag = p.tag;
+    opt.renotify = true;
+  }
+  return opt;
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));
@@ -30,4 +46,51 @@ self.addEventListener('fetch', (e) => {
       return r;
     }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
+});
+
+/* Уведомления из открытой вкладки/приложения: страница шлёт сюда payload,
+   а service worker показывает его и обрабатывает клик. Без сервера/крона
+   уведомления приходят, пока приложение открыто. */
+self.addEventListener('message', (e) => {
+  const msg = e.data || {};
+  if (msg.type !== 'LT_NOTIFY') return;
+  e.waitUntil(self.registration.showNotification(
+    msg.payload && msg.payload.title ? msg.payload.title : 'ЛинТех 28',
+    notifyOptions(msg.payload),
+  ).catch(() => {}));
+});
+
+/* Заготовка для будущего серверного Web Push (VAPID): сервер присылает JSON
+   { title, body, tag, url }, SW показывает его даже при закрытой вкладке. */
+self.addEventListener('push', (e) => {
+  let payload = {};
+  try {
+    payload = e.data ? e.data.json() : {};
+  } catch (err) {
+    payload = { body: e.data ? e.data.text() : '' };
+  }
+  e.waitUntil(self.registration.showNotification(
+    payload.title || 'ЛинТех 28',
+    notifyOptions(payload),
+  ).catch(() => {}));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  const target = new URL(data.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of all) {
+      try {
+        if (new URL(client.url).origin !== new URL(target).origin) continue;
+        await client.focus();
+        if ('navigate' in client) {
+          try { await client.navigate(target); } catch (err) {}
+        }
+        return;
+      } catch (err) {}
+    }
+    await clients.openWindow(target);
+  })());
 });

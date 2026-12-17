@@ -34,6 +34,8 @@
     hwTomorrow: 'lt_hw_tomorrow',
     hwAuto: 'lt_hw_auto',
     hwIntro: 'lt_hw_intro_seen',
+    pwaDismissed: 'lt_pwa_dismissed_at',
+    pwaInstalled: 'lt_pwa_installed',
   };
 
   const Store = {
@@ -120,6 +122,12 @@
     setHwAuto: (v) => Store.set(KEYS.hwAuto, v ? '1' : '0'),
     hwIntroSeen: () => Store.get(KEYS.hwIntro, '0') === '1',
     setHwIntroSeen: () => Store.set(KEYS.hwIntro, '1'),
+
+    // ---- установка PWA ----
+    pwaDismissedAt: () => Number(Store.get(KEYS.pwaDismissed, '0')) || 0,
+    setPwaDismissed: () => Store.set(KEYS.pwaDismissed, Date.now()),
+    pwaInstalled: () => Store.get(KEYS.pwaInstalled, '0') === '1',
+    setPwaInstalled: () => Store.set(KEYS.pwaInstalled, '1'),
 
     // ---- комментарии к оценкам ----
     comments() { return Store.getJson(KEYS.comments, {}); },

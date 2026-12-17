@@ -225,12 +225,42 @@
   }
 
   // ---------------- PWA ----------------
+  let installEvent = null;
   function initPWA() {
     if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
     offlineBanner();
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installEvent = e;
+      window.dispatchEvent(new CustomEvent('lt:pwa-available'));
+    });
+    window.addEventListener('appinstalled', () => {
+      installEvent = null;
+      window.dispatchEvent(new CustomEvent('lt:pwa-installed'));
+    });
+  }
+  function canInstallPrompt() { return !!installEvent; }
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  }
+  async function promptInstall() {
+    if (!installEvent) return { outcome: 'unavailable' };
+    const p = installEvent;
+    installEvent = null;
+    try {
+      p.prompt();
+      const choice = await p.userChoice;
+      return choice || { outcome: 'dismissed' };
+    } catch (e) {
+      return { outcome: 'dismissed' };
+    }
   }
 
-  window.FX = { Haptics, confetti, animateNumber, transition, themeCircle, pullToRefresh, swipe, sheetDrag, reduce, initPWA };
+  window.FX = {
+    Haptics, confetti, animateNumber, transition, themeCircle, pullToRefresh, swipe, sheetDrag, reduce,
+    initPWA, canInstallPrompt, isStandalone, promptInstall,
+  };
 })();
