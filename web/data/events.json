@@ -1,15 +1,3 @@
 {
-  "events": [
-    {
-      "id": "emxrc75cz",
-      "date": "2026-12-18",
-      "time": "03:00",
-      "title": "Новое обновление",
-      "text": "Крупное обновление 3.3",
-      "content": "",
-      "image": "",
-      "link": "",
-      "slug": "novoe-obnovlenie"
-    }
-  ]
+  "events": []
 }
