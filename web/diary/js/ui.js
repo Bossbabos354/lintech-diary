@@ -420,6 +420,8 @@
   let nySnowRaf = 0;
   let nySnowResize = null;
   let nyFlakes = null;
+  let nySnowTimer = 0;
+  let nySnowIdle = 0;
 
   function nyEnabled() { return Store.newYearOn(); }
 
@@ -440,6 +442,11 @@
   }
 
   function stopNySnow() {
+    if (nySnowTimer) { clearTimeout(nySnowTimer); nySnowTimer = 0; }
+    if (nySnowIdle && window.cancelIdleCallback) {
+      try { window.cancelIdleCallback(nySnowIdle); } catch (e) {}
+      nySnowIdle = 0;
+    }
     if (nySnowRaf) { cancelAnimationFrame(nySnowRaf); nySnowRaf = 0; }
     if (nySnowResize) { window.removeEventListener('resize', nySnowResize); nySnowResize = null; }
     const c = $('nySnow');
@@ -505,6 +512,30 @@
     nySnowRaf = requestAnimationFrame(loop);
   }
 
+  function ensureNySnow() {
+    if (!Store.newYearOn() || $('nySnow')) return;
+    const c = document.createElement('canvas');
+    c.id = 'nySnow';
+    c.className = 'ny-snow';
+    c.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(c);
+    startNySnow();
+  }
+
+  function scheduleNySnow() {
+    if (nySnowTimer || nySnowIdle || $('nySnow')) return;
+    // Запускаем снег после первого кадра, чтобы не задерживать старт приложения.
+    nySnowTimer = setTimeout(() => {
+      nySnowTimer = 0;
+      if (!Store.newYearOn()) return;
+      if (window.requestIdleCallback) {
+        nySnowIdle = window.requestIdleCallback(() => { nySnowIdle = 0; ensureNySnow(); }, { timeout: 1500 });
+      } else {
+        ensureNySnow();
+      }
+    }, 350);
+  }
+
   function applyNewYear() {
     const on = Store.newYearOn();
     document.body.classList.toggle('ny-on', on);
@@ -521,14 +552,7 @@
       g.innerHTML = buildNyGarland();
       document.body.appendChild(g);
     }
-    if (!$('nySnow')) {
-      const c = document.createElement('canvas');
-      c.id = 'nySnow';
-      c.className = 'ny-snow';
-      c.setAttribute('aria-hidden', 'true');
-      document.body.appendChild(c);
-      startNySnow();
-    }
+    if (!$('nySnow')) scheduleNySnow();
   }
 
   // ---------------- навигация ----------------
@@ -2908,6 +2932,56 @@
     }, 1000);
   }
 
+  async function backgroundRefresh() {
+    const login = Store.login();
+    const pass = Store.password();
+    if (!login || !pass) return false;
+    try {
+      await Diary.restoreSession(login, pass);
+      if (!Store.uchYear()) Store.setUchYear(U.schoolYearNow());
+      await ensureClass();
+      const cid = Store.classId();
+      if (cid === -1) return false;
+      let changed = false;
+      await Promise.all([
+        (async () => {
+          try {
+            const subjects = await Diary.getMarks(cid, Store.studentId(), Store.uchYear());
+            if (subjects.length || !S.subjects || !S.subjects.length) {
+              S.subjects = subjects;
+              S.subjectsAt = Date.now();
+              Store.setJson(Store.KEYS.marksCache, { at: S.subjectsAt, data: subjects });
+              changed = true;
+            }
+            try { recordNewMarks(S.subjects || []); } catch (e) {}
+            updateNotifBadge();
+          } catch (e) {}
+        })(),
+        (async () => {
+          try {
+            const { monday, sunday } = Diary.weekRange(0);
+            const lessons = await Diary.getDairy(cid, Store.studentId(), monday, sunday);
+            const weekKey = U.dateKey(monday);
+            const cachedWeek = S.diary.get(weekKey);
+            if (lessons.length || !Array.isArray(cachedWeek) || !cachedWeek.length) {
+              S.diary.set(weekKey, lessons);
+              saveDiaryCache();
+              changed = true;
+            }
+          } catch (e) {}
+        })(),
+      ]);
+      if (changed) {
+        const sc = S.route.screen;
+        const overlayOpen = document.getElementById('overlay') && document.getElementById('overlay').classList.contains('show');
+        if (!overlayOpen && (sc === 'dairy' || sc === 'marks' || sc === 'goals')) render();
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function boot() {
     applyTheme();
     applyNewYear();
@@ -2923,25 +2997,48 @@
     // Сначала показываем последние сохранённые данные, сеть догружается в фоне.
     seedFromCache();
     const hasCache = !!S.subjects || S.diary.size > 0;
-    splashRender();
 
-    // С закэшированными данными интерфейс можно показать почти сразу;
-    // без кэша даём серверу короткий шанс, но не больше 8 секунд.
+    // Быстрый запуск: с сохранённым входом и кэшем показываем интерфейс сразу,
+    // а свежие данные догружаем в фоне.
+    if (hasCreds && hasCache) {
+      const sp = $('splash');
+      if (sp) sp.hidden = true;
+      showApp(true);
+      startReminder();
+      startMarkWatcher();
+      backgroundRefresh();
+      Diary.getUserData().then((u) => { S.user = u; if (S.route.screen === 'settings') render(); }).catch(() => {});
+      Diary.getUchYear().then((y) => { if (y) Store.setUchYear(y); }).catch(() => {});
+      return;
+    }
+
+    // Без сохранённого входа сразу показываем форму входа.
+    if (!hasCreds) {
+      const sp = $('splash');
+      if (sp) sp.hidden = true;
+      showLogin();
+      startReminder();
+      startMarkWatcher();
+      return;
+    }
+
+    // Первый запуск без кэша: показываем заставку и ждём сеть.
+    splashRender();
     let timedOut = false;
-    const budget = hasCache ? 1500 : 8000;
+    const budget = 8000;
     const timeout = new Promise((resolve) => setTimeout(() => { timedOut = true; resolve(); }, budget));
     const net = splashConnect();
     await Promise.race([net, timeout]);
     if (timedOut) {
       const last = Splash.lines.length - 1;
       if (last >= 0 && Splash.lines[last].state === 'run') splashSet(last, 'err');
-      const i = splashLine(hasCache ? 'показываю сохранённые данные' : 'сервер не ответил, продолжаю');
-      splashSet(i, hasCache ? 'ok' : 'err');
+      const i = splashLine('сервер не ответил, продолжаю');
+      splashSet(i, 'err');
       splashProgress(1);
     }
     // Загрузка не должна задерживать показ: результат придёт и обновит экран.
     net.catch(() => {});
-    await new Promise((r) => setTimeout(r, hasCache ? 150 : 250));
+    await new Promise((r) => setTimeout(r, 250));
     runOutro(() => {
       if (hasCreds && Store.login()) showApp(true);
       else showLogin();

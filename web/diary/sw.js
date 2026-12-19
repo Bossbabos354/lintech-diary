@@ -1,12 +1,14 @@
-/* ЛинТех 28 — офлайн-оболочка и уведомления. Сеть в приоритете:
-   обновления приходят сразу, кэш остаётся только запасным вариантом без связи. */
-const CACHE = 'lt28-shell-v15';
+/* ЛинТех 28 — офлайн-оболочка и уведомления.
+   Статика отдаётся сразу из кэша (cache-first), а index.html —
+   stale-while-revalidate: интерфейс открывается мгновенно, обновление идёт в фоне. */
+const CACHE = 'lt28-shell-v16';
 const SHELL = [
-  './', './index.html', './css/app.css?v=11', './js/store.js?v=7', './js/api.js?v=3',
-  './js/fx.js?v=4', './js/ui.js?v=14', './manifest.json',
+  './', './index.html', './css/app.css?v=11', './js/store.js?v=7', './js/api.js?v=4',
+  './js/fx.js?v=4', './js/ui.js?v=15', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
 const ICON_URL = new URL('img/logo.png', self.registration.scope).href;
+const SCOPE_PATH = new URL(self.registration.scope).pathname;
 
 function notifyOptions(payload) {
   const p = payload || {};
@@ -34,18 +36,61 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
+function cachePut(request, response) {
+  caches.open(CACHE).then((c) => c.put(request, response)).catch(() => {});
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  e.respondWith(
-    fetch(req).then((r) => {
-      const copy = r.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  // Данные школьного сайта (../data/*.json) не обрабатываем здесь: у приложения свой кэш.
+  if (!url.pathname.startsWith(SCOPE_PATH)) return;
+
+  const isNavigation = req.mode === 'navigate' ||
+    url.pathname === SCOPE_PATH || url.pathname === SCOPE_PATH + 'index.html';
+
+  if (isNavigation) {
+    // Stale-while-revalidate: показываем сохранённый index.html сразу,
+    // свежую версию забираем в фоне к следующему запуску.
+    const network = fetch(req).then((r) => {
+      if (r && r.ok) cachePut('./index.html', r.clone());
       return r;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
-  );
+    });
+    e.waitUntil(network.catch(() => {}));
+    e.respondWith((async () => {
+      try {
+        const cache = await caches.open(CACHE);
+        const cached = await cache.match('./index.html');
+        if (cached) return cached;
+      } catch (err) {}
+      try {
+        return await network;
+      } catch (err) {
+        return new Response('Нет сети, сохранённая версия ещё не загружена', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+    })());
+    return;
+  }
+
+  // Версионированные скрипты, стили, картинки и manifest — cache-first.
+  e.respondWith((async () => {
+    try {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) cachePut(req, res.clone());
+      return res;
+    } catch (err) {
+      const fallback = await caches.match(req).catch(() => null);
+      return fallback || new Response('', { status: 503 });
+    }
+  })());
 });
 
 /* Уведомления из открытой вкладки/приложения: страница шлёт сюда payload,

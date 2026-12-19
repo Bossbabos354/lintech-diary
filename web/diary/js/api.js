@@ -216,6 +216,20 @@ const Diary = (() => {
     return { monday, sunday };
   }
 
+  // Кэшируем SHA-1 пароля, чтобы не считать его заново при каждом запуске.
+  const PASS_HASH_KEY = 'diary_pass_sha1';
+  function readPasswordHash() {
+    try {
+      const raw = localStorage.getItem(PASS_HASH_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      return obj && typeof obj.h === 'string' && obj.h ? obj.h : null;
+    } catch (e) { return null; }
+  }
+  function savePasswordHash(hash) {
+    try { localStorage.setItem(PASS_HASH_KEY, JSON.stringify({ h: hash })); } catch (e) {}
+  }
+
   // ---- ПУБЛИЧНЫЕ МЕТОДЫ ----
   async function login(login, password) {
     const hashed = await sha1hex(password);
@@ -233,6 +247,7 @@ const Diary = (() => {
     session.user = encodeExtStr(login);
     session.password = encodeExtStr(hashed);
     session.userId = encodeExtNum(userId);
+    savePasswordHash(hashed);
 
     // Подтверждение сессии не ждём: куки уже выставлены, экран не должен простаивать.
     post('/auth', { uId: String(userId), act: '1' }).catch(() => {});
@@ -247,7 +262,11 @@ const Diary = (() => {
       session = { user: null, password: null, userId: null };
       return;
     }
-    const h = await sha1hex(savedPassword);
+    let h = readPasswordHash();
+    if (!h) {
+      h = await sha1hex(savedPassword);
+      savePasswordHash(h);
+    }
     session.user = encodeExtStr(savedLogin);
     session.password = encodeExtStr(h);
     session.userId = encodeExtNum(-1);
