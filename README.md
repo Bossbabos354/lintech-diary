@@ -98,7 +98,7 @@ Cloud Functions: браузер не может отправить нужные 
 - Сайт проекта: https://bossbabos354.github.io/lintech-diary/
 - Веб-версия: https://bossbabos354.github.io/lintech-diary/diary/
 - Релизы и APK: https://github.com/Bossbabos354/lintech-diary/releases
-- Для разработчиков: https://bossbabos354.github.io/lintech-diary/developers.html
+- О проекте: https://bossbabos354.github.io/lintech-diary/about.html
 
 <div align="center">
   <sub>Сделано для учеников и родителей школы №28, Киров</sub>
