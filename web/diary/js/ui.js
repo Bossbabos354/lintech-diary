@@ -2932,6 +2932,32 @@
     }, 1000);
   }
 
+  let fastSplashLeaveTimer = 0;
+  let fastSplashHideTimer = 0;
+  function showFastSplash() {
+    const el = $('fastSplash');
+    if (!el) return;
+    if (fastSplashLeaveTimer) clearTimeout(fastSplashLeaveTimer);
+    if (fastSplashHideTimer) clearTimeout(fastSplashHideTimer);
+    el.classList.remove('leave');
+    el.hidden = false;
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) {
+      fastSplashLeaveTimer = setTimeout(() => {
+        el.hidden = true;
+        el.classList.remove('leave');
+      }, 260);
+      return;
+    }
+    fastSplashLeaveTimer = setTimeout(() => {
+      el.classList.add('leave');
+      fastSplashHideTimer = setTimeout(() => {
+        el.hidden = true;
+        el.classList.remove('leave');
+      }, 220);
+    }, 640);
+  }
+
   async function backgroundRefresh() {
     const login = Store.login();
     const pass = Store.password();
@@ -3003,6 +3029,7 @@
     if (hasCreds && hasCache) {
       const sp = $('splash');
       if (sp) sp.hidden = true;
+      showFastSplash();
       showApp(true);
       startReminder();
       startMarkWatcher();

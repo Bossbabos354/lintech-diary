@@ -1,10 +1,10 @@
 /* ЛинТех 28 — офлайн-оболочка и уведомления.
    Статика отдаётся сразу из кэша (cache-first), а index.html —
    stale-while-revalidate: интерфейс открывается мгновенно, обновление идёт в фоне. */
-const CACHE = 'lt28-shell-v16';
+const CACHE = 'lt28-shell-v17';
 const SHELL = [
-  './', './index.html', './css/app.css?v=11', './js/store.js?v=7', './js/api.js?v=4',
-  './js/fx.js?v=4', './js/ui.js?v=15', './manifest.json',
+  './', './index.html', './css/app.css?v=12', './js/store.js?v=7', './js/api.js?v=4',
+  './js/fx.js?v=4', './js/ui.js?v=16', './manifest.json',
   './img/logo.png', './img/lintex.png', './img/logo-old.png',
 ];
 const ICON_URL = new URL('img/logo.png', self.registration.scope).href;

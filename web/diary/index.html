@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.json">
 <title>ЛинТех 28 — Электронный дневник</title>
 <link rel="icon" href="img/logo.png">
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
 
@@ -34,6 +34,24 @@
     </div>
     <div class="splash-wait">пожалуйста, подождите</div>
   </div>
+</div>
+
+<div class="fast-splash" id="fastSplash" hidden aria-hidden="true">
+  <svg class="fast-word" viewBox="0 0 420 110" role="presentation">
+    <defs>
+      <clipPath id="fastLiquidClip">
+        <path class="fast-wave-clip" d="M -40 -20 L 408 -20 C 428 2 386 16 404 36 C 420 54 386 66 404 84 C 420 100 392 112 408 130 L -40 130 Z"/>
+      </clipPath>
+      <filter id="fastLiquidGlow" x="-25%" y="-40%" width="150%" height="180%">
+        <feGaussianBlur stdDeviation="4.5" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <text class="fs-base" x="210" y="78" text-anchor="middle">ЛинТех 28</text>
+    <g clip-path="url(#fastLiquidClip)">
+      <text class="fs-fill" x="210" y="78" text-anchor="middle" filter="url(#fastLiquidGlow)">ЛинТех 28</text>
+    </g>
+  </svg>
 </div>
 
 <div class="outro" id="outro" hidden>
@@ -68,6 +86,6 @@
 <script defer src="js/store.js?v=7"></script>
 <script defer src="js/api.js?v=4"></script>
 <script defer src="js/fx.js?v=4"></script>
-<script defer src="js/ui.js?v=15"></script>
+<script defer src="js/ui.js?v=16"></script>
 </body>
 </html>

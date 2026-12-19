@@ -400,6 +400,37 @@ a { color: var(--accent); }
 }
 .splash-wait { margin-top: auto; padding-bottom: 16px; font-size: 10px; color: var(--text-3); }
 
+/* ---------- быстрая заставка «ЛинТех 28» ---------- */
+.fast-splash {
+  position: fixed; inset: 0; z-index: 130;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(64vmax 64vmax at 16% 10%, rgba(90, 90, 242, .38), transparent 62%),
+    radial-gradient(54vmax 54vmax at 88% 92%, rgba(47, 196, 196, .2), transparent 60%),
+    linear-gradient(160deg, #0b0c17 0%, #15162b 54%, #080910 100%);
+  opacity: 1;
+  transition: opacity .2s ease;
+}
+.fast-splash[hidden] { display: none; }
+.fast-splash.leave { opacity: 0; pointer-events: none; }
+.fast-word {
+  width: min(84vw, 440px); height: auto; display: block; overflow: visible;
+  animation: fastWordIn .26s ease both;
+}
+.fast-word text {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  font-size: 64px; font-weight: 800; letter-spacing: -2px;
+}
+.fs-base { fill: rgba(255, 255, 255, .05); stroke: rgba(255, 255, 255, .4); stroke-width: 1.8; paint-order: stroke fill; }
+.fs-fill { fill: #fff; }
+.fast-wave-clip { animation: fastLiquid .56s cubic-bezier(.2, .75, .25, 1) .03s both; }
+@keyframes fastLiquid { from { transform: translateX(-470px); } to { transform: translateX(0); } }
+@keyframes fastWordIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .fast-wave-clip { animation-delay: 0s !important; }
+}
+
 /* выход логотипа */
 .outro {
   position: fixed; inset: 0; z-index: 110; display: grid; place-items: center;
