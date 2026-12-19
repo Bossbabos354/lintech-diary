@@ -1,0 +1,68 @@
+{
+  "name": "ЛинТех 28 — дневник",
+  "short_name": "ЛинТех 28",
+  "description": "Электронный дневник школы №28",
+  "id": "/lintech-diary/diary/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f2fa",
+  "theme_color": "#5a5af2",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Дневник",
+      "short_name": "Дневник",
+      "url": "./?tab=dairy",
+      "icons": [
+        {
+          "src": "img/logo.png",
+          "sizes": "512x512"
+        }
+      ]
+    },
+    {
+      "name": "Расписание",
+      "short_name": "Расписание",
+      "url": "./?tab=schedule",
+      "icons": [
+        {
+          "src": "img/logo.png",
+          "sizes": "512x512"
+        }
+      ]
+    },
+    {
+      "name": "Домашка на завтра",
+      "short_name": "Домашка",
+      "url": "./?tab=homework",
+      "icons": [
+        {
+          "src": "img/logo.png",
+          "sizes": "512x512"
+        }
+      ]
+    }
+  ]
+}
