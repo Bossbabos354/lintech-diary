@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="Яровиков Сергей 10Е">
+<title>Расписание и звонки | Админка ЛинТех 28</title>
+<meta name="robots" content="noindex, nofollow">
+<script>
+(function () {
+  var saved = null;
+  try { saved = localStorage.getItem('lt28_admin_theme'); } catch (e) {}
+  var dark = saved ? saved === 'dark' : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,100..900;1,100..900&family=Inter:wght@100..900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin">
+<div class="admin-shell">
+
+  <header class="admin-bar">
+    <a class="bar-brand" href="tools.html">ЛинТех&nbsp;28</a>
+    <span class="bar-title">Расписание и звонки</span>
+    <div class="bar-right">
+      <button class="bar-btn" id="themeBtn" type="button" aria-label="Переключить тему" title="Переключить тему">Тёмная</button>
+      <span class="save-state" id="saveState">Загрузка…</span>
+      <a class="bar-btn" href="tools.html">Все инструменты</a>
+      <button class="bar-btn" id="logoutBtn" type="button">Выйти</button>
+    </div>
+  </header>
+
+  <main class="admin-main">
+
+    <div class="admin-head">
+      <div>
+        <h1>Расписание</h1>
+        <p class="sub">Звонки и уроки по классам. Сохраняется в <code>schedule.json</code>, откуда данные берут сайт и приложение. Скрытый урок остаётся в данных — его можно вернуть одним нажатием.</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn secondary" type="button" id="resetBtn">Сбросить</button>
+        <button class="btn primary" type="button" id="saveTop">Сохранить</button>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <!-- Вход -->
+    <div class="panel auth-panel" id="authCard" style="display:none">
+      <h2>Вход в админку</h2>
+      <label for="pw">Пароль администратора</label>
+      <input type="password" id="pw" placeholder="Пароль администратора" autocomplete="current-password">
+      <div class="hint" style="margin-top:10px">Один пароль на все инструменты: загрузку версий, статьи и расписание.</div>
+      <div class="btns">
+        <button class="btn primary" type="button" id="loginBtn" style="width:100%">Войти</button>
+      </div>
+    </div>
+
+    <div id="editor" style="display:none">
+      <div class="adm-layout">
+
+        <!-- ЛЕВАЯ КОЛОНКА -->
+        <aside class="adm-side">
+
+          <div class="side-card">
+            <div class="side-title"><span>Классы</span><span class="count" id="classCount"></span></div>
+            <input type="text" id="classSearch" placeholder="Поиск класса…" autocomplete="off">
+            <div class="class-list" id="classList"></div>
+          </div>
+
+          <div class="side-card">
+            <div class="side-title"><span>Звонки</span></div>
+            <div class="bells-switch" id="bellsSwitch">
+              <button type="button" data-kind="weekday" class="on">Будни</button>
+              <button type="button" data-kind="saturday">Суббота</button>
+            </div>
+            <div id="bellsBox"></div>
+            <div class="btns" style="margin-top:10px">
+              <button class="btn secondary" type="button" id="addBellBtn" style="width:100%">+ звонок</button>
+            </div>
+            <div class="hint" style="margin-top:8px">Номер звонка связывается с номером урока.</div>
+          </div>
+
+          <div class="side-card">
+            <div class="side-title"><span>Список классов</span></div>
+            <textarea id="classesInput" placeholder="1А, 1Б, 2А…" spellcheck="false"></textarea>
+            <div class="hint" style="margin-top:6px">Через запятую или с новой строки. Новые классы сразу появятся в списке слева.</div>
+          </div>
+
+        </aside>
+
+        <!-- ПРАВАЯ КОЛОНКА -->
+        <section class="adm-content">
+          <div class="day-tabs" id="dayTabs"></div>
+
+          <div class="panel" style="padding-bottom:16px">
+            <div class="lesson-head">
+              <div>
+                <h2 id="lessonTitle">Уроки</h2>
+                <div class="hint" id="lessonSub"></div>
+              </div>
+              <div class="tools">
+                <label class="toggle-hidden"><input type="checkbox" id="showHidden" checked> показывать скрытые</label>
+                <button class="btn primary" type="button" id="addLessonBtn">+ урок</button>
+              </div>
+            </div>
+            <div class="lesson-list" id="lessonsBox"></div>
+            <div class="day-foot">
+              <span class="stats" id="dayStats"></span>
+              <button class="btn secondary" type="button" id="copyDayBtn">Скопировать день из…</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <footer class="admin-foot">
+    <span class="hud">© <span id="year">2026</span> ЛинТех 28 · Школа №28, Киров</span>
+    <span class="hud">Сделано как проект · Яровиков Сергей 10Е</span>
+    <span class="hud"><a href="index.html">На главную</a></span>
+  </footer>
+</div>
+
+<script src="admin-auth.js"></script>
+<script>
+var GH_PATH = 'web/data/schedule.json';
+var sha = null;
+var token = '';
+var state = { classes: [], bells: { weekday: [], saturday: [] }, lessons: {} };
+var DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+var DAY_NAMES = { mon: 'Понедельник', tue: 'Вторник', wed: 'Среда', thu: 'Четверг', fri: 'Пятница', sat: 'Суббота' };
+var DAY_SHORT = { mon: 'Пн', tue: 'Вт', wed: 'Ср', thu: 'Чт', fri: 'Пт', sat: 'Сб' };
+var ui = {
+  cls: '',
+  day: 'mon',
+  bellKind: 'weekday',
+  search: '',
+  showHidden: true
+};
+var dirty = false;
+
+function $(id) { return document.getElementById(id); }
+
+/* ====== Тема ====== */
+var THEME_KEY = 'lt28_admin_theme';
+function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+function paintThemeBtn() {
+  var b = $('themeBtn');
+  if (!b) return;
+  b.textContent = isDark() ? 'Светлая' : 'Тёмная';
+  b.title = isDark() ? 'Переключить на светлую тему' : 'Переключить на тёмную тему';
+}
+function toggleTheme() {
+  var next = isDark() ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+  paintThemeBtn();
+}
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function setMsg(t, ok) {
+  var el = $('msg');
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  el.textContent = t;
+}
+function clearMsg() { var el = $('msg'); el.className = 'msg'; el.textContent = ''; }
+function setDirty(v) {
+  dirty = v;
+  var el = $('saveState');
+  if (!el) return;
+  el.textContent = v ? 'Есть несохранённые изменения' : (token ? 'Всё сохранено' : 'Нужен вход');
+  el.className = 'save-state' + (v ? ' dirty' : '');
+}
+
+function api(body, cb) {
+  if (!token) { setMsg('Нужен пароль администратора', false); cb({ ok: false }); return; }
+
+  var req = { op: body.action === 'save' ? 'write' : 'read', path: GH_PATH };
+  if (body.action === 'save') {
+    req.content = JSON.stringify(body.schedule, null, 2) + '\n';
+    req.message = 'Админка: обновлено расписание';
+    if (sha) req.sha = sha;
+  }
+
+  AdminAuth.request(req).then(function (d) {
+    if (!d || !d.ok) {
+      setMsg((d && d.error) || 'Ошибка', false);
+      cb({ ok: false });
+      return;
+    }
+    if (body.action === 'save') {
+      sha = d.sha;
+      cb({ ok: true, message: 'Сохранено коммитом ' + d.commit.slice(0, 7) });
+    } else {
+      sha = d.sha;
+      var data = {};
+      try { data = JSON.parse(d.content || '{}'); } catch (e) {}
+      cb({ ok: true, schedule: data });
+    }
+  }).catch(function (e) { setMsg(e.message, false); cb({ ok: false }); });
+}
+
+/* ====== Вход ====== */
+function enterApp() {
+  setMsg('Загружаю расписание…', true);
+  api({ action: 'load' }, function (d) {
+    if (!d || !d.ok) {
+      setMsg((d && d.message) || 'Ошибка загрузки', false);
+      return;
+    }
+    normalize(d.schedule || {});
+    if (!ui.cls || state.classes.indexOf(ui.cls) < 0) ui.cls = state.classes[0] || '';
+    clearMsg();
+    $('authCard').style.display = 'none';
+    $('editor').style.display = 'block';
+    setDirty(false);
+    renderAll();
+  });
+}
+
+function login() {
+  token = $('pw').value.trim();
+  if (!token) { setMsg('Введите пароль администратора', false); return; }
+  AdminAuth.set(token);
+  enterApp();
+}
+
+/* ====== Данные ====== */
+function normalize(s) {
+  state.classes = Array.isArray(s.classes) ? s.classes.slice() : [];
+  state.bells = s.bells && typeof s.bells === 'object' ? s.bells : { weekday: [], saturday: [] };
+  if (!Array.isArray(state.bells.weekday)) state.bells.weekday = [];
+  if (!Array.isArray(state.bells.saturday)) state.bells.saturday = [];
+  state.lessons = s.lessons && typeof s.lessons === 'object' ? s.lessons : {};
+  state.classes.forEach(function (c) {
+    if (!state.lessons[c]) state.lessons[c] = {};
+    DAYS.forEach(function (d) { if (!Array.isArray(state.lessons[c][d])) state.lessons[c][d] = []; });
+  });
+}
+
+function lessonsOf(cls, day) {
+  return (state.lessons[cls] && state.lessons[cls][day]) || [];
+}
+
+function hiddenCount(cls) {
+  var n = 0;
+  DAYS.forEach(function (d) {
+    lessonsOf(cls, d).forEach(function (l) { if (l.hidden) n++; });
+  });
+  return n;
+}
+
+function classLessonCount(cls) {
+  var n = 0;
+  DAYS.forEach(function (d) { n += lessonsOf(cls, d).length; });
+  return n;
+}
+
+function parseClassesInput(v) {
+  state.classes = v.split(/[,\n]/).map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 0; });
+  var seen = {};
+  state.classes = state.classes.filter(function (c) {
+    if (seen[c]) return false;
+    seen[c] = true;
+    return true;
+  });
+  state.classes.forEach(function (c) {
+    if (!state.lessons[c]) state.lessons[c] = {};
+    DAYS.forEach(function (d) { if (!Array.isArray(state.lessons[c][d])) state.lessons[c][d] = []; });
+  });
+  if (!ui.cls || state.classes.indexOf(ui.cls) < 0) ui.cls = state.classes[0] || '';
+}
+
+/* ====== Отрисовка ====== */
+function renderAll() {
+  $('classesInput').value = state.classes.join(', ');
+  renderClassList();
+  renderBells();
+  renderDayTabs();
+  renderLessons();
+}
+
+function renderClassList() {
+  var box = $('classList');
+  var q = ui.search.toLowerCase();
+  box.innerHTML = '';
+  var shown = 0;
+  state.classes.forEach(function (c) {
+    if (q && c.toLowerCase().indexOf(q) < 0) return;
+    shown++;
+    var hid = hiddenCount(c);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'class-item' + (c === ui.cls ? ' on' : '');
+    btn.innerHTML = '<span>' + esc(c) + '</span><span class="meta">' + classLessonCount(c) + ' ур.' +
+      (hid ? ' · <span class="hid">скрыто ' + hid + '</span>' : '') + '</span>';
+    btn.onclick = function () {
+      ui.cls = c;
+      renderClassList();
+      renderDayTabs();
+      renderLessons();
+    };
+    box.appendChild(btn);
+  });
+  if (!shown) box.innerHTML = '<div class="hint" style="padding:8px">Ничего не найдено</div>';
+  $('classCount').textContent = state.classes.length + ' шт.';
+}
+
+function renderBells() {
+  var kind = ui.bellKind;
+  var box = $('bellsBox');
+  box.innerHTML = '';
+  var arr = state.bells[kind] || [];
+  if (!arr.length) {
+    box.innerHTML = '<div class="hint" style="padding:6px 2px">Звонков нет — добавьте первый.</div>';
+  }
+  arr.forEach(function (b, i) {
+    var row = document.createElement('div');
+    row.className = 'bell-row';
+    row.innerHTML =
+      '<input type="number" min="1" value="' + esc(b.n || i + 1) + '" data-i="' + i + '" data-f="n" title="Номер урока">' +
+      '<input type="time" value="' + esc(b.start || '') + '" data-i="' + i + '" data-f="start" title="Начало">' +
+      '<input type="time" value="' + esc(b.end || '') + '" data-i="' + i + '" data-f="end" title="Конец">' +
+      '<button class="del" type="button" data-del="' + i + '" title="Удалить звонок">✕</button>';
+    row.querySelectorAll('input').forEach(function (inp) {
+      inp.oninput = function () {
+        var j = Number(inp.dataset.i);
+        var f = inp.dataset.f;
+        if (!state.bells[kind][j]) return;
+        state.bells[kind][j][f] = f === 'n' ? (parseInt(inp.value, 10) || 0) : inp.value;
+        setDirty(true);
+      };
+    });
+    row.querySelector('[data-del]').onclick = function () {
+      state.bells[kind].splice(i, 1);
+      setDirty(true);
+      renderBells();
+    };
+    box.appendChild(row);
+  });
+  document.querySelectorAll('#bellsSwitch button').forEach(function (b) {
+    b.classList.toggle('on', b.dataset.kind === kind);
+  });
+}
+
+function renderDayTabs() {
+  var box = $('dayTabs');
+  box.innerHTML = '';
+  DAYS.forEach(function (d) {
+    var list = lessonsOf(ui.cls, d);
+    var hid = list.filter(function (l) { return l.hidden; }).length;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'day-tab' + (d === ui.day ? ' on' : '');
+    b.innerHTML = '<span>' + DAY_SHORT[d] + '</span><small>' + list.length + (hid ? ' · ' + hid + ' скр.' : '') + '</small>';
+    b.onclick = function () {
+      ui.day = d;
+      renderDayTabs();
+      renderLessons();
+    };
+    box.appendChild(b);
+  });
+}
+
+function renderLessons() {
+  var cls = ui.cls;
+  var day = ui.day;
+  var box = $('lessonsBox');
+  box.innerHTML = '';
+  $('lessonTitle').textContent = (cls || 'Класс') + ' · ' + DAY_NAMES[day];
+  $('lessonSub').textContent = 'Номер урока задаёт время звонка в приложении. Скрытые уроки не видны ученикам.';
+  if (!cls) {
+    box.innerHTML = '<div class="empty-day">Сначала добавьте классы слева.</div>';
+    $('dayStats').textContent = '';
+    return;
+  }
+  var list = lessonsOf(cls, day);
+  var visible = list.filter(function (l) { return ui.showHidden || !l.hidden; });
+  var hid = list.filter(function (l) { return l.hidden; }).length;
+
+  if (!visible.length) {
+    box.innerHTML = '<div class="empty-day">' + (list.length
+      ? 'Все уроки этого дня скрыты — включите «показывать скрытые» или добавьте новый.'
+      : 'На этот день уроков нет. Нажмите «+ урок».') + '</div>';
+  }
+
+  visible.forEach(function (l) {
+    var realIndex = list.indexOf(l);
+    var card = document.createElement('div');
+    card.className = 'lesson-card' + (l.hidden ? ' hidden' : '');
+    card.innerHTML =
+      '<div class="lesson-num"><span class="nm">№</span>' +
+        '<input type="number" min="1" value="' + esc(l.n || realIndex + 1) + '" data-f="n" aria-label="Номер урока"></div>' +
+      '<div class="fields">' +
+        '<input type="text" placeholder="Предмет" value="' + esc(l.subject || '') + '" data-f="subject" aria-label="Предмет">' +
+        '<input type="text" placeholder="Учитель" value="' + esc(l.teacher || '') + '" data-f="teacher" aria-label="Учитель">' +
+        '<input type="text" placeholder="каб." value="' + esc(l.room || '') + '" data-f="room" aria-label="Кабинет">' +
+      '</div>' +
+      '<div class="lesson-actions">' +
+        (l.hidden ? '<span class="hidden-badge">скрыт</span>' : '') +
+        '<button type="button" class="icon-btn eye' + (l.hidden ? ' on' : '') + '" title="' +
+          (l.hidden ? 'Вернуть урок в расписание' : 'Временно скрыть урок без удаления') + '">' +
+          (l.hidden ? 'Показать' : 'Временно скрыть') + '</button>' +
+        '<button type="button" class="icon-btn del" title="Удалить навсегда">✕</button>' +
+      '</div>';
+    card.querySelectorAll('.fields input, .lesson-num input').forEach(function (inp) {
+      inp.oninput = function () {
+        var f = inp.dataset.f;
+        if (!list[realIndex]) return;
+        list[realIndex][f] = f === 'n' ? (parseInt(inp.value, 10) || 0) : inp.value;
+        setDirty(true);
+      };
+    });
+    card.querySelector('.eye').onclick = function () {
+      list[realIndex].hidden = !list[realIndex].hidden;
+      if (!list[realIndex].hidden) delete list[realIndex].hidden;
+      setDirty(true);
+      renderLessons();
+      renderClassList();
+      renderDayTabs();
+    };
+    card.querySelector('.del').onclick = function () {
+      if ((list[realIndex].subject || '').trim() && !confirm('Удалить урок «' + list[realIndex].subject + '» навсегда? Для временного скрытия есть кнопка «Временно скрыть».')) return;
+      list.splice(realIndex, 1);
+      setDirty(true);
+      renderLessons();
+      renderClassList();
+      renderDayTabs();
+    };
+    box.appendChild(card);
+  });
+
+  $('dayStats').textContent = 'Уроков: ' + list.length + (hid ? ' · скрыто: ' + hid : '');
+}
+
+/* ====== Действия ====== */
+function addLesson() {
+  if (!ui.cls) { setMsg('Сначала добавьте классы', false); return; }
+  var arr = state.lessons[ui.cls][ui.day];
+  var maxN = arr.reduce(function (m, l) { return Math.max(m, Number(l.n) || 0); }, 0);
+  arr.push({ n: maxN + 1, subject: '', teacher: '', room: '' });
+  setDirty(true);
+  renderLessons();
+  renderClassList();
+  renderDayTabs();
+  var inputs = document.querySelectorAll('#lessonsBox .lesson-card:last-child input');
+  if (inputs[1]) inputs[1].focus();
+}
+
+function addBell() {
+  var arr = state.bells[ui.bellKind];
+  var maxN = arr.reduce(function (m, b) { return Math.max(m, Number(b.n) || 0); }, 0);
+  arr.push({ n: maxN + 1, start: '', end: '' });
+  setDirty(true);
+  renderBells();
+}
+
+function copyDayFrom() {
+  if (!ui.cls) return;
+  var otherClass = prompt('Из какого класса скопировать день ' + DAY_NAMES[ui.day] + '? Например: 7А');
+  if (!otherClass) return;
+  var src = state.lessons[otherClass.trim()] && state.lessons[otherClass.trim()][ui.day];
+  if (!src || !src.length) { setMsg('В классе «' + otherClass + '» нет уроков на этот день', false); return; }
+  if (lessonsOf(ui.cls, ui.day).length && !confirm('Заменить уроки дня ' + DAY_NAMES[ui.day] + ' в ' + ui.cls + '?')) return;
+  state.lessons[ui.cls][ui.day] = src.map(function (l) { return Object.assign({}, l); });
+  setDirty(true);
+  renderAll();
+  setMsg('День скопирован из ' + otherClass.trim() + '. Не забудьте сохранить.', true);
+}
+
+function save() {
+  if (!token) { saveLogin(); return; }
+  api({ action: 'save', password: token, schedule: state }, function (d) {
+    if (d && d.ok) { setDirty(false); }
+    setMsg((d && d.message) || (d && d.ok ? 'Сохранено' : 'Ошибка'), !!(d && d.ok));
+    if (!AdminAuth.get()) $('authCard').style.display = 'block';
+  });
+}
+
+/* Если пароля нет — просим войти и после входа сохраняем */
+function saveLogin() {
+  var pw = prompt('Пароль администратора');
+  if (!pw) return;
+  token = pw;
+  AdminAuth.set(pw);
+  save();
+}
+
+/* ====== События ====== */
+$('themeBtn').onclick = toggleTheme;
+paintThemeBtn();
+document.getElementById('loginBtn').onclick = login;
+$('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+document.getElementById('saveTop').onclick = save;
+document.getElementById('resetBtn').onclick = function () {
+  if (dirty && !confirm('Сбросить несохранённые изменения?')) return;
+  location.reload();
+};
+document.getElementById('addLessonBtn').onclick = addLesson;
+document.getElementById('addBellBtn').onclick = addBell;
+document.getElementById('copyDayBtn').onclick = copyDayFrom;
+$('showHidden').onchange = function (e) { ui.showHidden = e.target.checked; renderLessons(); };
+$('classSearch').oninput = function (e) { ui.search = e.target.value; renderClassList(); };
+document.querySelectorAll('#bellsSwitch button').forEach(function (b) {
+  b.onclick = function () { ui.bellKind = b.dataset.kind; renderBells(); };
+});
+$('classesInput').oninput = function (e) {
+  parseClassesInput(e.target.value);
+  setDirty(true);
+  renderClassList();
+  renderDayTabs();
+  renderLessons();
+};
+
+window.addEventListener('beforeunload', function (e) {
+  if (dirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+token = AdminAuth.init({ input: 'pw', logout: 'logoutBtn' });
+if (token) {
+  enterApp();
+} else {
+  $('authCard').style.display = 'block';
+  setDirty(false);
+}
+
+var year = document.getElementById('year');
+if (year) year.textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

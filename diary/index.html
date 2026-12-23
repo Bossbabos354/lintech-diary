@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="author" content="Яровиков Сергей 10Е">
+<meta name="theme-color" content="#f1f2fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<title>ЛинТех 28 — Электронный дневник</title>
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="css/app.css?v=13">
+</head>
+<body>
+
+<div class="bg" id="bg">
+  <div class="blob a"></div>
+  <div class="blob b"></div>
+  <div class="blob c"></div>
+  <div class="blob d"></div>
+</div>
+
+<div class="splash" id="splash">
+  <div class="splash-inner">
+    <div class="splash-logo"><img src="img/logo.png" alt="ЛинТех 28" class="logo-img"></div>
+    <div class="splash-title">ЛинТех 28</div>
+    <div class="splash-sub">электронный дневник</div>
+    <div class="card splash-card">
+      <div class="splash-head"><span id="splashState">Загрузка</span><b id="splashPct">0%</b></div>
+      <div class="progress"><i id="splashBar" style="width:0%"></i></div>
+      <div class="splash-lines" id="splashLines"></div>
+    </div>
+    <div class="splash-wait">пожалуйста, подождите</div>
+  </div>
+</div>
+
+<div class="fast-splash" id="fastSplash" hidden aria-hidden="true">
+  <svg class="fast-word" viewBox="0 0 420 110" role="presentation">
+    <defs>
+      <clipPath id="fastLiquidClip">
+        <path class="fast-wave-clip" d="M -40 -20 L 408 -20 C 428 2 386 16 404 36 C 420 54 386 66 404 84 C 420 100 392 112 408 130 L -40 130 Z"/>
+      </clipPath>
+      <filter id="fastLiquidGlow" x="-25%" y="-40%" width="150%" height="180%">
+        <feGaussianBlur stdDeviation="4.5" result="blur"/>
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <text class="fs-base" x="210" y="78" text-anchor="middle">ЛинТех 28</text>
+    <g clip-path="url(#fastLiquidClip)">
+      <text class="fs-fill" x="210" y="78" text-anchor="middle" filter="url(#fastLiquidGlow)">ЛинТех 28</text>
+    </g>
+  </svg>
+</div>
+
+<div class="outro" id="outro" hidden>
+  <div class="outro-wave" id="outroWave"></div>
+  <div class="outro-center">
+    <div class="outro-flip" id="outroFlip">
+      <div class="ologo front"><img src="img/logo.png" alt=""></div>
+      <div class="ologo back"><img src="img/lintex.png" alt=""></div>
+    </div>
+    <div class="outro-text">Добро пожаловать</div>
+  </div>
+</div>
+
+<div id="login" class="login" hidden></div>
+
+<div id="app" hidden>
+  <div class="shell">
+    <header class="appbar" id="appbar"></header>
+    <main id="content"></main>
+  </div>
+  <nav class="tabbar" id="tabbar" hidden></nav>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="offline" hidden>Нет сети — показываю сохранённые данные</div>
+
+<script>window.LINTECH_PROXY = 'https://functions.yandexcloud.net/d4eojimh0r45jrrtadm0';</script>
+<script defer src="js/store.js?v=7"></script>
+<script defer src="js/api.js?v=4"></script>
+<script defer src="js/fx.js?v=4"></script>
+<script defer src="js/ui.js?v=17"></script>
+</body>
+</html>
