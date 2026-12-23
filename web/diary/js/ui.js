@@ -1641,10 +1641,29 @@
     return box;
   }
 
+  const TOTAL_LABELS = {
+    360000: '1 четв.', 360001: '2 четв.', 360002: '3 четв.', 360003: '4 четв.',
+    360011: '1 полуг.', 360012: '2 полуг.',
+  };
+  function totalMarkEntries(s) {
+    return Object.entries((s && s.totalMarks) || {})
+      .map(([p, v]) => [p, String(v == null ? '' : v).trim()])
+      .filter(([, v]) => v !== '')
+      .sort((a, b) => (Number(a[0]) || 0) - (Number(b[0]) || 0));
+  }
+  function totalLabel(p) {
+    return TOTAL_LABELS[String(p)] || ('Пер. ' + p);
+  }
+  function totalsChipsHtml(totals) {
+    return totals.map(([p, v]) =>
+      '<span class="total-chip"><i>' + esc(totalLabel(p)) + '</i><b class="' + markClass(v) + '">' + esc(v) + '</b></span>').join('');
+  }
+
   function subjectCard(s) {
     const card = el('div', 'card tap');
     const avg = Diary.currentPeriodAverage(s);
     const recent = s.marks.filter((m) => m.mark).sort((a, b) => a.date - b.date).slice(-20);
+    const totals = totalMarkEntries(s);
     card.innerHTML =
       '<div class="subject-head">' +
         '<div class="avatar" style="background:' + subjColor(s.subjectId) + '">' + esc(initials(s.subjectName)) + '</div>' +
@@ -1654,6 +1673,7 @@
       '</div>' +
       (recent.length ? '<div class="chips">' + recent.map((m) =>
         '<span class="chip" style="color:' + markColor(m.mark) + ';background:rgba(120,126,160,.14)">' + esc(m.mark) + '</span>').join('') + '</div>' : '') +
+      (totals.length ? '<div class="totals-line"><span class="totals-cap">Выведенные</span>' + totalsChipsHtml(totals) + '</div>' : '') +
       '<div class="subj-avg">' + (avg == null ? 'Нет оценок за период' : 'Средний за период: <b style="color:' + gradeColor(avg) + '">' + avg.toFixed(2).replace('.', ',') + '</b>') + '</div>';
     card.onclick = () => {
       const av = card.querySelector('.avatar');
@@ -1679,6 +1699,16 @@
       '<div class="note">' + esc(s.teacherName || '') + '</div>';
     root.appendChild(hero);
     if (window.FX && avg != null) window.FX.animateNumber(hero.querySelector('.num'), 0, avg, { decimals: 2 });
+
+    const totals = totalMarkEntries(s);
+    if (totals.length) {
+      const totalsCard = el('div', 'card totals-card');
+      totalsCard.innerHTML = '<div class="totals-cap">Выведенные оценки</div>' +
+        '<div class="totals-list">' + totals.map(([p, v]) =>
+          '<div class="total-item"><span class="total-period">' + esc(totalLabel(p)) + '</span>' +
+          '<b class="total-val ' + markClass(v) + '">' + esc(v) + '</b></div>').join('') + '</div>';
+      root.appendChild(totalsCard);
+    }
 
     const forecast = el('div', 'card forecast');
     forecast.innerHTML = '<div class="lbl">Что будет, если</div>' +
@@ -1735,13 +1765,6 @@
       root.appendChild(hint);
     }
 
-    const totals = Object.entries(s.totalMarks || {}).sort((a, b) => a[0] - b[0]);
-    if (totals.length) {
-      const labels = { 360000: '1 четв.', 360001: '2 четв.', 360002: '3 четв.', 360003: '4 четв.', 360011: '1 полуг.', 360012: '2 полуг.' };
-      const card = el('div', 'card');
-      card.innerHTML = '<div class="muted">' + totals.map(([p, v]) => esc(labels[p] || ('Пер. ' + p)) + ': ' + esc(v)).join(' · ') + '</div>';
-      root.appendChild(card);
-    }
     setSubFor('subject', s.subjectName);
   }
 
